@@ -122,6 +122,15 @@ abstract class AbstractMcpTool extends Tool
     }
 
     /**
+     * Report a lookup that found nothing as the same JSON invalid_argument error every other
+     * argument problem uses; `field` names the argument that was looked up (`id` when one was given).
+     */
+    protected static function notFound(string $message, mixed $id, string $nameField = 'name', mixed $name = null): never
+    {
+        InvalidArgument::fail(null !== $id ? 'id' : $nameField, $message, ['received' => $id ?? $name]);
+    }
+
+    /**
      * Shared `include_nulls` flag.
      */
     protected function includeNulls(Request $request): bool

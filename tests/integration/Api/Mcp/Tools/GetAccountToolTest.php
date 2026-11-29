@@ -70,6 +70,10 @@ final class GetAccountToolTest extends TestCase
         $user     = $this->createAuthenticatedUser();
         $response = $this->invokeTool($user, GetAccountTool::class, ['id' => 999_999]);
         $response->assertHasErrors(['Account not found']);
+        self::assertSame(
+            ['error' => 'invalid_argument', 'field' => 'id', 'message' => 'Account not found.', 'received' => 999_999],
+            json_decode($this->responseText($response), true, 512, JSON_THROW_ON_ERROR)
+        );
     }
 
     /**
@@ -80,6 +84,10 @@ final class GetAccountToolTest extends TestCase
         $user     = $this->createAuthenticatedUser();
         $response = $this->invokeTool($user, GetAccountTool::class, ['name' => 'No-such-account']);
         $response->assertHasErrors(['Account not found']);
+        self::assertSame(
+            ['error' => 'invalid_argument', 'field' => 'name', 'message' => 'Account not found.', 'received' => 'No-such-account'],
+            json_decode($this->responseText($response), true, 512, JSON_THROW_ON_ERROR)
+        );
     }
 
     protected function setUp(): void

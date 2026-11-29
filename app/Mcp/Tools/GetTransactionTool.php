@@ -55,7 +55,7 @@ final class GetTransactionTool extends AbstractMcpTool
 
         $group = $repository->find((int) $request->get('id'));
         if (null === $group) {
-            return Response::error('Transaction not found.');
+            self::notFound('Transaction not found.', $request->get('id'));
         }
 
         // Use the GroupCollector so the transformer sees the same enriched journal shape
@@ -65,7 +65,7 @@ final class GetTransactionTool extends AbstractMcpTool
 
         $selected = $collector->getGroups()->first();
         if (null === $selected) {
-            return Response::error('Transaction not found.');
+            self::notFound('Transaction not found.', $request->get('id'));
         }
 
         $enrichment = new TransactionGroupEnrichment();
