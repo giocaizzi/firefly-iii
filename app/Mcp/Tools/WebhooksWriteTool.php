@@ -47,7 +47,7 @@ final class WebhooksWriteTool extends AbstractApiTool
             'id'     => $schema->integer(),
             ...$this->writeSchema(
                 $schema,
-                'title, url, active, triggers, responses, deliveries (lists, e.g. ["STORE_TRANSACTION"], ["TRANSACTIONS"], ["JSON"]; update needs them too).'
+                'title, url, active, triggers, responses, deliveries (lists, e.g. ["STORE_TRANSACTION"], ["TRANSACTIONS"], ["JSON"]; update keeps omitted ones).'
             )
         ];
     }
@@ -58,7 +58,13 @@ final class WebhooksWriteTool extends AbstractApiTool
             return Response::error('Webhooks are not enabled on this Firefly III instance.');
         }
         $action = $this->actionArg($request, ['create', 'update', 'delete']);
+        $data   = null;
+        if ('update' === $action) {
+            // the API's webhook update requires triggers, responses and deliveries, so send the current ones along
+            $current = $this->api('GET', sprintf('webhooks/%s', $this->idArg($request)))['data']['attributes'] ?? [];
+            $data    = [...array_intersect_key($current, array_flip(['triggers', 'responses', 'deliveries'])), ...$this->dataArg($request)];
+        }
 
-        return $this->writeEntity($request, $action, 'webhooks', 'webhook', self::COMPACT, ['messages' => 'messages']);
+        return $this->writeEntity($request, $action, 'webhooks', 'webhook', self::COMPACT, ['messages' => 'messages'], data: $data);
     }
 }

@@ -105,7 +105,7 @@ The MCP surface doesn't expose:
 
 ## Area tools (`*-read` / `*-write`)
 
-- They call Firefly's REST API internally, so its rules apply as-is. Two of them want the whole object on update: `recurrences-write` (resend `transactions`) and `webhooks-write` (resend `triggers`, `responses`, `deliveries`). `links-write` fills in the current journal / link-type ids itself, because the API's link update would reset omitted ones.
+- They call Firefly's REST API internally, so its rules apply as-is. Where the API insists on fields an update does not change, the tool sends the current ones along so only the passed fields change: `recurrences-write` (the current `transactions`, by id; passing `transactions` replaces the set), `webhooks-write` (`triggers`, `responses`, `deliveries`), exchange-rate updates in `currencies-write` (`rate`), and `links-write` (journal / link-type ids, which the API's link update would otherwise reset).
 - **Deletes with dependants need `confirm: true`.** The first call returns the dependant counts (`dependants`) and deletes nothing; ask the user, then repeat with `confirm: true`.
 - Transaction links and attachments on transactions use **journal ids**, not the transaction (group) id; take it from `get-transaction` with `compact: false` (`transaction_journal_id` on each split).
 - Creating or deleting currencies and writing link types is for instance owners only (REST `api-admin`); other users get an authorization error.

@@ -105,6 +105,12 @@ final class ExportAndWebhooksToolsTest extends TestCase
             'data'   => [...$data, 'title' => 'Notify me', 'active' => false]
         ]);
         self::assertSame('Notify me', $updated['data']['title']);
+        // the API requires triggers/responses/deliveries on update; a title-only update keeps them
+        $renamed = $this->okJson($user, WebhooksWriteTool::class, ['action' => 'update', 'id' => $id, 'data' => ['title' => 'Notify us']]);
+        self::assertSame('Notify us', $renamed['data']['title']);
+        self::assertSame(['STORE_TRANSACTION'], $renamed['data']['triggers']);
+        self::assertSame(['TRANSACTIONS'], $renamed['data']['responses']);
+        self::assertSame(['JSON'], $renamed['data']['deliveries']);
         $this->invalidArgument(
             $user,
             WebhooksWriteTool::class,
