@@ -135,7 +135,7 @@ final class ListTransactionsTool extends AbstractMcpTool
             'end'          => $schema->string()->format('date')->description('To date, inclusive (YYYY-MM-DD).'),
             'account_id'   => $schema->integer()->description('Only transactions touching this account.'),
             'account_name' => $schema->string()->description('Exact account name; ignored when account_id is set.'),
-            'type'         => $schema->string()->enum(self::TYPES)->description('default = withdrawal+deposit+transfer.'),
+            'type'         => $schema->string()->enum(self::TYPES)->description('default = withdrawal+deposit+transfer (no opening balances/reconciliations, unlike search); all = every type.'),
             ...$this->pagingSchema($schema),
             ...$this->transactionOutputSchema($schema),
             ...$this->aggregateSchema($schema)

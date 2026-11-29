@@ -59,7 +59,7 @@ final class GetBudgetTool extends AbstractMcpTool
             $budget = $repository->findByName($name);
         }
         if (null === $budget) {
-            return Response::error('Budget not found.');
+            self::notFound('Budget not found.', $id, 'name', $name);
         }
 
         $enrichment = new BudgetEnrichment();

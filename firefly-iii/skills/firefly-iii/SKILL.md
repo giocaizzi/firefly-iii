@@ -16,7 +16,7 @@ Seven categories. Knowing the shape helps you pick the right tool fast.
 | **Read — core entities** | `list-accounts`, `get-account`, `list-transactions`, `get-transaction`, `list-budgets`, `get-budget`, `list-categories`, `get-category`, `list-tags`, `get-tag` | Direct lookups: "what accounts do I have", "show that transaction from yesterday", "list my categories" |
 | **Read — search** | `search-transactions`, `match-transactions` | Free-text or operator search: "find that Amazon refund", "transactions with note 'tax 2025'"; matching already-parsed statement rows to existing transactions |
 | **Read — power-user** | `list-bills`, `list-rules`, `get-rule`, `list-rule-groups`, `test-rule`, `list-piggy-banks`, `list-webhooks`, `get-audit-log`, `health` | Recurring bills, transaction rules, savings targets, integrations; `health` checks versions, features and write access |
-| **Read — aggregates** | `summary-basic`, `insight-expense`, `insight-income`, `chart-data`, `account-balance`, plus `aggregate: true` on `search-transactions` / `list-transactions` and `with_stats: true` on tags | "How am I doing this month", "spending by category", "balance over time" — **prefer these over computing aggregates yourself** from `list-transactions` |
+| **Read — aggregates** | `summary-basic`, `insight-expense`, `insight-income`, `account-balance`, plus `aggregate: true` on `search-transactions` / `list-transactions` and `with_stats: true` on tags (`chart-data` is superseded by `aggregate` with `group_by: month` / `category`) | "How am I doing this month", "spending by category", "balance over time" — **prefer these over computing aggregates yourself** from `list-transactions`; totals are per currency, never a cross-currency grand total |
 | **Write** | `create-withdrawal`, `create-deposit`, `create-transfer`, `update-transaction`, `delete-transaction`, `bulk-create-transactions`, `classify-transactions` | Logging new transactions, fixing categorization, removing duplicates, importing batches; `classify-transactions` recategorizes many at once |
 | **Rules** | `create-rule`, `update-rule`, `delete-rule`, `create-rule-group`, `update-rule-group`, `apply-rule` (`test-rule` is the read-only dry run) | Automating categorization: create, dry-run, then apply to past transactions |
 | **Area read / write** | `budgets-read/-write`, `bills-read/-write`, `piggy-banks-read/-write`, `recurrences-read/-write`, `currencies-read/-write`, `attachments-read/-write`, `links-read/-write`, `object-groups-read/-write`, `tags-write`, `categories-write`, `accounts-write`, `webhooks-write`, `export-transactions` | Managing everything else: budget limits, subscriptions and their paid dates, savings, recurring transactions, exchange rates, attachments, links; renaming or merging tags, categories and accounts; CSV exports |
@@ -39,7 +39,7 @@ Escape hatches: `compact: false` returns every attribute in the reduced shape, `
 
 ## Picking the right tool — decision rules
 
-1. **"How am I doing" / "what did I spend on X" / "income this quarter"** → reach for an **aggregate** tool (`summary-basic`, `insight-expense`, `insight-income`, `chart-data`), or `search-transactions` / `list-transactions` with `aggregate: true` (and `group_by`, `rows: false`) for any filter the query language can express. Balance on a past date → `account-balance`. Don't page through transactions and sum them yourself; the server sums every match.
+1. **"How am I doing" / "what did I spend on X" / "income this quarter"** → reach for an **aggregate** tool (`summary-basic`, `insight-expense`, `insight-income`), or `search-transactions` / `list-transactions` with `aggregate: true` (and `group_by`, `rows: false`) for any filter the query language can express; `group_by: month` replaces `chart-data` series. Balance on a past date → `account-balance`. Don't page through transactions and sum them yourself; the server sums every match.
 
 2. **A specific transaction the user can name** ("the Amazon one from Tuesday", "find that $43.20 charge") → `search-transactions` with a free-text query. Fold dates into the query as `date_after:YYYY-MM-DD date_before:YYYY-MM-DD` operators or pass `start`/`end` args (the server will inject them).
 
@@ -138,7 +138,7 @@ These come from the MCP server's MVP scope (see `references/gotchas.md` for the 
 
 ## Destructive operations — confirm first
 
-`update-transaction`, `delete-transaction`, `bulk-create-transactions`, `delete-account`, `classify-transactions` with `dry_run: false`, `update-rule`, `update-rule-group`, `apply-rule` and every `*-write` tool change data. Before `apply-rule`, run `test-rule` with the same scope and show the user the count. Before calling them:
+`update-transaction`, `delete-transaction`, `bulk-create-transactions`, `delete-account`, `classify-transactions` with `dry_run: false`, `update-rule`, `update-rule-group`, `apply-rule` and every `*-write` tool change data. Before `apply-rule`, run `test-rule` with the same scope and show the user what would change: `meta.changing` and the `before` → `after` of the rows (`changing_only: true` skips the ones already right), plus any `effects`. Before calling them:
 
 1. Echo back what you're about to do: the transaction id(s), the field(s) you're changing, the new value(s).
 2. Wait for the user to confirm.
