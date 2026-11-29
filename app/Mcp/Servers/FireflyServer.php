@@ -24,6 +24,10 @@ declare(strict_types=1);
 
 namespace FireflyIII\Mcp\Servers;
 
+use FireflyIII\Mcp\Prompts\ClassifyTransactionsPrompt;
+use FireflyIII\Mcp\Prompts\DataCleanupPrompt;
+use FireflyIII\Mcp\Prompts\ImportTransactionsPrompt;
+use FireflyIII\Mcp\Prompts\MonthlyAuditPrompt;
 use FireflyIII\Mcp\Resources\AccountTypesCatalogResource;
 use FireflyIII\Mcp\Resources\CurrenciesCatalogResource;
 use FireflyIII\Mcp\Resources\LinkTypesCatalogResource;
@@ -218,6 +222,13 @@ final class FireflyServer extends Server
         UserBudgetsResource::class,
         UserAccountsQueryResource::class,
         SearchHelpResource::class
+    ];
+
+    protected array $prompts = [
+        ClassifyTransactionsPrompt::class,
+        ImportTransactionsPrompt::class,
+        MonthlyAuditPrompt::class,
+        DataCleanupPrompt::class
     ];
 
     protected string $instructions = <<<'MARKDOWN'

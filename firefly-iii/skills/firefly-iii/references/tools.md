@@ -331,3 +331,14 @@ All resources reduce to flat arrays. Read once per session; cache; don't refetch
 | URI | Content |
 |---|---|
 | `firefly-iii://help/search` | Markdown: search syntax, examples, every operator the parser accepts |
+
+## Prompts
+
+Workflow prompts (`prompts/list`, `prompts/get`); clients usually offer them as slash commands. Each renders one user message that walks the assistant through the tools above; every write step is previewed and waits for confirmation.
+
+| Prompt | Arguments | Workflow |
+|---|---|---|
+| `classify-transactions-prompt` | `query`, `change` (required) | search → `classify-transactions` dry run (before/after) → apply with `if_unmodified_since` |
+| `import-transactions-prompt` | `account`, `rows` (required), `statement_balance?` | parse rows → `match-transactions` → `bulk-create-transactions` dry run with duplicate skipping → create → optional balance reconciliation |
+| `monthly-audit-prompt` | `month?` (YYYY-MM, default previous month) | read-only: totals per currency, categories, uncategorized expenses, budgets over limit, unpaid bills, month-over-month |
+| `data-cleanup-prompt` | `area?` ∈ `{all, categories, tags, accounts, transactions}` | duplicate/unused categories, tags and counterparties, unclassified transactions → merge/delete previews → apply what you confirm |
