@@ -124,13 +124,83 @@ final class TestRuleToolTest extends TestCase
         $row     = $payload['data'][0];
         self::assertSame($group->id, $row['id']);
         self::assertArrayNotHasKey('after', $row);
+        self::assertArrayNotHasKey('unchanged', $row);
         self::assertCount(2, $row['effects']);
         self::assertStringContainsString('no such budget', $row['effects'][0]);
-        self::assertSame(1, $payload['meta']['changing']);
+        self::assertSame(0, $payload['meta']['changing']);
+        self::assertSame(1, $payload['meta']['uncertain']);
+        self::assertSame(0, $this->test(['rule_id' => $rule->id, 'changing_only' => true])['meta']['pagination']['total']);
 
         $delete = $this->rule($this->createRuleGroup($this->user, 'Deletes'), 'Delete', [['delete_transaction', 'true']]);
         self::assertSame(['deleted' => true], $this->test(['rule_id' => $delete->id])['data'][0]['after']);
         self::assertSame(1, TransactionGroup::where('id', $group->id)->count());
+    }
+
+    public function testGivenAccountAndCategoryAlreadySetWhenTestingThenNothingChanges(): void
+    {
+        $first  = $this->withdrawal('coffee beans', 'Coffee');
+        $second = $this->withdrawal('coffee to go', 'Coffee');
+        $rule   = $this->rule($this->createRuleGroup($this->user), 'Cafe', [
+            ['set_source_account', 'Checking'],
+            ['set_destination_account', 'Cafe'],
+            ['set_category', 'Coffee']
+        ]);
+
+        $payload = $this->test(['rule_id' => $rule->id]);
+        self::assertSame(2, $payload['meta']['count']);
+        self::assertSame(0, $payload['meta']['changing']);
+        self::assertSame(0, $payload['meta']['uncertain']);
+        foreach ([$first->id, $second->id] as $id) {
+            $row = $this->byId($payload['data'])[$id];
+            self::assertTrue($row['unchanged']);
+            self::assertArrayNotHasKey('effects', $row);
+            self::assertArrayNotHasKey('after', $row);
+        }
+
+        $changingOnly = $this->test(['rule_id' => $rule->id, 'changing_only' => true]);
+        self::assertSame([], $changingOnly['data']);
+        self::assertSame(0, $changingOnly['meta']['pagination']['total']);
+    }
+
+    public function testGivenOtherDestinationAndCategoryWhenTestingThenBeforeAndAfterShowThem(): void
+    {
+        $this->createAccount($this->user, AccountTypeEnum::EXPENSE, 'Bakery');
+        $todo = $this->withdrawal('coffee and croissant', 'Snacks');
+        $rule = $this->rule($this->createRuleGroup($this->user), 'Bakery', [['set_destination_account', 'Bakery'], ['set_category', 'Coffee']]);
+
+        $payload = $this->test(['rule_id' => $rule->id]);
+        self::assertSame(1, $payload['meta']['changing']);
+        $row = $payload['data'][0];
+        self::assertSame($todo->id, $row['id']);
+        self::assertSame(['destination' => 'Cafe', 'category' => 'Snacks'], $row['before']);
+        self::assertSame(['destination' => 'Bakery', 'category' => 'Coffee'], $row['after']);
+        self::assertArrayNotHasKey('effects', $row);
+        self::assertSame([$todo->id], array_column($this->test(['rule_id' => $rule->id, 'changing_only' => true])['data'], 'id'));
+
+        $create = $this->rule($this->createRuleGroup($this->user, 'Creates'), 'Corner shop', [['set_destination_account', 'Corner shop']]);
+        $row    = $this->test(['rule_id' => $create->id])['data'][0];
+        self::assertSame(['destination' => 'Corner shop'], $row['after']);
+        self::assertStringContainsString('creates expense account "Corner shop"', $row['effects'][0]);
+        self::assertSame(0, Account::where('name', 'Corner shop')->count(), 'test-rule created an account.');
+    }
+
+    public function testGivenMissingOrUnfitAccountWhenTestingThenTheRefusalIsReported(): void
+    {
+        $group = $this->withdrawal('coffee beans');
+        $rule  = $this->rule($this->createRuleGroup($this->user), 'Missing', [['set_source_account', 'No such account']]);
+
+        $payload = $this->test(['rule_id' => $rule->id]);
+        $row     = $payload['data'][0];
+        self::assertSame($group->id, $row['id']);
+        self::assertTrue($row['unchanged']);
+        self::assertArrayNotHasKey('after', $row);
+        self::assertStringContainsString('set_source_account "No such account" is refused', $row['effects'][0]);
+        self::assertSame(0, $payload['meta']['changing']);
+        self::assertSame(0, $payload['meta']['uncertain']);
+
+        // an expense account cannot be a withdrawal's source
+        $unfit = $this->rule($this->createRuleGroup($this->user, 'Unfit'), 'Unfit', [['set_source_account', 'Cafe']]);
+        self::assertStringContainsString('is refused', $this->test(['rule_id' => $unfit->id])['data'][0]['effects'][0]);
     }
 
     public function testGivenSplitGroupWhenTestingThenEachSplitHasItsPreview(): void

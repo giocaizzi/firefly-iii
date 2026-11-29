@@ -196,7 +196,7 @@ jobs:
         if: steps.gate.outputs.changed != '0' || github.event_name == 'workflow_dispatch'
         run: |
           cp .env.example .env
-          php artisan key:generate
+          php artisan key:generate --force
 
       - name: Run MCP test suite (the operational gate)
         if: steps.gate.outputs.changed != '0' || github.event_name == 'workflow_dispatch'

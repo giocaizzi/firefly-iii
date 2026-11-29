@@ -138,7 +138,7 @@ These come from the MCP server's MVP scope (see `references/gotchas.md` for the 
 
 ## Destructive operations — confirm first
 
-`update-transaction`, `delete-transaction`, `bulk-create-transactions`, `delete-account`, `classify-transactions` with `dry_run: false`, `update-rule`, `update-rule-group`, `apply-rule` and every `*-write` tool change data. Before `apply-rule`, run `test-rule` with the same scope and show the user what would change: `meta.changing` and the `before` → `after` of the rows (`changing_only: true` skips the ones already right), plus any `effects`. Before calling them:
+`update-transaction`, `delete-transaction`, `bulk-create-transactions`, `delete-account`, `classify-transactions` with `dry_run: false`, `update-rule`, `update-rule-group`, `apply-rule` and every `*-write` tool change data. Before `apply-rule`, run `test-rule` with the same scope and show the user what would change: `meta.changing` and the `before` → `after` of the rows (`changing_only: true` skips the ones already right), plus any `effects` and `meta.uncertain` (matches whose outcome the preview cannot settle). Before calling them:
 
 1. Echo back what you're about to do: the transaction id(s), the field(s) you're changing, the new value(s).
 2. Wait for the user to confirm.
