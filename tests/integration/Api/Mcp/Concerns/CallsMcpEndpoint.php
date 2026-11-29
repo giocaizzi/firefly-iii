@@ -58,14 +58,12 @@ trait CallsMcpEndpoint
      * coercion sees the shape it expects. `initialize` only exists for legacy clients, so it
      * is sent without protocol metadata.
      *
-     * `$toolset` is sent as the `toolset` query parameter; null leaves it off (the everyday default).
-     *
      * @param array<string, mixed> $params
      */
-    protected function mcpCall(string $method, array $params = [], ?string $toolset = null): TestResponse
+    protected function mcpCall(string $method, array $params = []): TestResponse
     {
         if ('initialize' === $method) {
-            return $this->legacyCall($method, $params, $toolset);
+            return $this->legacyCall($method, $params);
         }
         $params['_meta'] = [
             'io.modelcontextprotocol/protocolVersion'    => self::MCP_PROTOCOL,
@@ -82,7 +80,7 @@ trait CallsMcpEndpoint
             $headers['Mcp-Name'] = $name;
         }
 
-        return $this->rawMcpPost(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], $headers, $toolset);
+        return $this->rawMcpPost(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], $headers);
     }
 
     /**
@@ -91,9 +89,9 @@ trait CallsMcpEndpoint
      *
      * @param array<string, mixed> $params
      */
-    protected function legacyCall(string $method, array $params = [], ?string $toolset = null): TestResponse
+    protected function legacyCall(string $method, array $params = []): TestResponse
     {
-        return $this->rawMcpPost(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => [] === $params ? new \stdClass() : $params], [], $toolset);
+        return $this->rawMcpPost(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => [] === $params ? new \stdClass() : $params]);
     }
 
     /**
@@ -102,29 +100,23 @@ trait CallsMcpEndpoint
      * @param array<string, mixed>  $body
      * @param array<string, string> $headers
      */
-    protected function rawMcpPost(array $body, array $headers = [], ?string $toolset = null): TestResponse
+    protected function rawMcpPost(array $body, array $headers = []): TestResponse
     {
-        $url = null === $toolset ? self::MCP_ENDPOINT : sprintf('%s?toolset=%s', self::MCP_ENDPOINT, urlencode($toolset));
-
-        return $this->postJson($url, $body, ['Accept' => 'application/json, text/event-stream', ...$headers]);
+        return $this->postJson(self::MCP_ENDPOINT, $body, ['Accept' => 'application/json, text/event-stream', ...$headers]);
     }
 
     /**
-     * `tools/list` for each toolset, keyed by toolset name. Each set must arrive in one page;
-     * many clients do not follow nextCursor.
+     * Every tool `tools/list` advertises. The list must arrive in one page; many clients do
+     * not follow nextCursor.
      *
-     * @return array<string, list<array<string, mixed>>>
+     * @return list<array<string, mixed>>
      */
-    protected function toolsByToolset(): array
+    protected function listedTools(): array
     {
-        $tools = [];
-        foreach (['everyday', 'admin'] as $toolset) {
-            $result = $this->mcpCall('tools/list', [], $toolset)->assertOk()->json('result');
-            Assert::assertArrayNotHasKey('nextCursor', $result, sprintf('tools/list paginated the %s toolset; trailing tools would be invisible to clients.', $toolset));
-            $tools[$toolset] = $result['tools'] ?? [];
-        }
+        $result = $this->mcpCall('tools/list')->assertOk()->json('result');
+        Assert::assertArrayNotHasKey('nextCursor', $result, 'tools/list paginated; trailing tools would be invisible to clients.');
 
-        return $tools;
+        return $result['tools'] ?? [];
     }
 
     /**

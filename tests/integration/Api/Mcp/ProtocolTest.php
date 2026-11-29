@@ -68,7 +68,7 @@ final class ProtocolTest extends TestCase
 
         $list = $this->mcpCall('tools/list')->assertOk()->json('result');
         self::assertSame('complete', $list['resultType']);
-        self::assertCount(37, $list['tools']);
+        self::assertCount(61, $list['tools']);
 
         $call = $this->mcpCall('tools/call', ['name' => 'health-tool', 'arguments' => new \stdClass()])->assertOk()->json('result');
         self::assertFalse($call['isError']);
@@ -194,7 +194,7 @@ final class ProtocolTest extends TestCase
 
         $result = $this->legacyCall('tools/list')->assertOk()->json('result');
 
-        self::assertCount(37, $result['tools']);
+        self::assertCount(61, $result['tools']);
         self::assertArrayNotHasKey('resultType', $result);
     }
 

@@ -5,7 +5,7 @@ Plugin for operating a [Firefly III](https://firefly-iii.org/) personal-finance 
 ## What it ships
 
 - **MCP server registration** (`.mcp.json`) — HTTP transport, Bearer auth via `${FIREFLY_PAT}`, URL via `${FIREFLY_URL}`, plus optional Cloudflare Access service-token headers.
-- **Skill** `firefly-iii` (`skills/firefly-iii/`) — teaches the assistant when to consult Firefly (any finance / money / spending / budget / balance / transaction question) and how to wield the 63-tool surface efficiently. Includes references for the full tool catalog, common workflow recipes, and known gotchas.
+- **Skill** `firefly-iii` (`skills/firefly-iii/`) — teaches the assistant when to consult Firefly (any finance / money / spending / budget / balance / transaction question) and how to wield the 61-tool surface efficiently. Includes references for the full tool catalog, common workflow recipes, and known gotchas.
 - **Slash commands** namespaced under `/firefly-iii:`:
   - `/firefly-iii:summary [period]` — one-shot financial digest
   - `/firefly-iii:spending <period> [category]` — spending breakdown
@@ -15,7 +15,7 @@ Plugin for operating a [Firefly III](https://firefly-iii.org/) personal-finance 
 
 ## Tool surface
 
-63 tools: entity reads (`list-*` / `get-*` for accounts, transactions, budgets, categories, tags, rules, rule groups, bills, piggy banks, webhooks), `search-transactions`, `match-transactions` (match already-parsed external rows to existing transactions), aggregates (`summary-basic`, `insight-expense`, `insight-income`, `chart-data`, `account-balance`), `health` (versions, user, features, write access), transaction writes (create withdrawal/deposit/transfer, update, convert, delete, bulk create with dry run and duplicate skipping), `classify-transactions` (bulk category/budget/bill/tags/notes edits with a dry-run preview), rule tooling (`create-rule`, `update-rule`, `delete-rule`, `create-rule-group`, `update-rule-group`, `test-rule`, `apply-rule`), and account/category delete. Every other area has an `<area>-read` (list/get) and `<area>-write` (create/update/delete) pair on Firefly's own REST API: budgets (with budget limits and available budgets), bills/subscriptions, piggy banks (add/remove money), recurring transactions (trigger), currencies and exchange rates, attachments, transaction links and link types, object groups, plus `tags-write`, `categories-write` and `accounts-write` (each with merge), `webhooks-write` and `export-transactions` (CSV). The full per-tool reference lives in [`skills/firefly-iii/references/tools.md`](skills/firefly-iii/references/tools.md).
+61 tools: entity reads (`list-*` / `get-*` for accounts, transactions, budgets, categories, tags, rules, rule groups, bills, piggy banks, webhooks), `search-transactions`, `match-transactions` (match already-parsed external rows to existing transactions), aggregates (`summary-basic`, `insight-expense`, `insight-income`, `chart-data`, `account-balance`), `health` (versions, user, features, write access), transaction writes (create withdrawal/deposit/transfer, update, convert, delete, bulk create with dry run and duplicate skipping), `classify-transactions` (bulk category/budget/bill/tags/notes edits with a dry-run preview), rule tooling (`create-rule`, `update-rule`, `delete-rule`, `create-rule-group`, `update-rule-group`, `test-rule`, `apply-rule`), and account/category delete. Every other area has an `<area>-read` (list/get) and `<area>-write` (create/update/delete) pair on Firefly's own REST API: budgets (with budget limits and available budgets), bills/subscriptions, piggy banks (add/remove money), recurring transactions (trigger), currencies and exchange rates, attachments, transaction links and link types, object groups, plus `tags-write`, `categories-write` and `accounts-write` (each with merge), `webhooks-write` and `export-transactions` (CSV). The full per-tool reference lives in [`skills/firefly-iii/references/tools.md`](skills/firefly-iii/references/tools.md).
 
 Output is tuned for token budgets:
 
@@ -31,6 +31,8 @@ Output is tuned for token budgets:
 A Firefly III instance with the MCP endpoint enabled (`allow_mcp=true`, default). The endpoint ships with Firefly III v6.7.0+; if you're on v6.6.x or earlier, upgrade to pick it up.
 
 The server speaks MCP revision `2026-07-28` (stateless: `server/discover`, protocol version and client capabilities in every request's `_meta`) and still serves clients that open with `initialize` on `2025-11-25`, `2025-06-18` or `2025-03-26` (a `2024-11-05` client is offered `2025-11-25`). A reverse proxy in front of the endpoint must forward the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` request headers unchanged: on `2026-07-28` requests a missing or mismatched header is a `400` with JSON-RPC error `-32020`. Requests carrying a browser `Origin` other than loopback or `APP_URL` get a `403`; list extra origins in `MCP_ALLOWED_ORIGINS` (comma-separated).
+
+There is one endpoint, `$FIREFLY_URL/api/v1/mcp`, with every tool: connect one connector to it and delete any `?toolset=admin` connector.
 
 An MCP-aware AI assistant capable of loading plugin bundles (skills, commands, agents, `.mcp.json`). The plugin content itself is assistant-agnostic.
 

@@ -133,7 +133,10 @@ final class ServerManifestTest extends TestCase
      */
     public function testEveryToolIsAnnotated(): void
     {
-        foreach (array_merge(...array_values($this->toolsByToolset())) as $tool) {
+        $tools = $this->listedTools();
+        self::assertCount(61, $tools);
+
+        foreach ($tools as $tool) {
             $name        = $tool['name'];
             $annotations = $tool['annotations'] ?? [];
 
@@ -183,12 +186,11 @@ final class ServerManifestTest extends TestCase
      */
     public function testToolsListExposesEntireSurfaceInOneResponse(): void
     {
-        // Each toolset must arrive in a single page (toolsByToolset asserts it); this guards
+        // Every tool must arrive in a single page (listedTools asserts it); this guards
         // FireflyServer::$defaultPaginationLength against an upstream default reset.
-        $tools = array_merge(...array_values($this->toolsByToolset()));
+        $tools = $this->listedTools();
         $names = array_column($tools, 'name');
         sort($names);
-        // Duplicates would surface here too: the two toolsets are disjoint.
         $expected = self::EXPECTED_TOOLS;
         sort($expected);
 

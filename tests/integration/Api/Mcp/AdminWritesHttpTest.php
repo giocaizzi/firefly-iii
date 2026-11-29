@@ -1,7 +1,7 @@
 <?php
 
 /*
- * AdminToolsetWritesHttpTest.php
+ * AdminWritesHttpTest.php
  * Copyright (c) 2026 james@firefly-iii.org
  *
  * This file is part of Firefly III (https://github.com/firefly-iii).
@@ -39,15 +39,14 @@ use Tests\integration\Api\Mcp\Concerns\SeedsFireflyData;
 use Tests\integration\TestCase;
 
 /**
- * The admin-toolset write paths over the real HTTP endpoint (`?toolset=admin`, 2026-07-28
- * requests), as a connector calls them: rule groups, piggy bank money and updates, recurrence,
- * budget and webhook updates.
+ * The admin-area write tools over the real HTTP endpoint (2026-07-28 requests), as a connector
+ * calls them: rule groups, piggy bank money and updates, recurrence, budget and webhook updates.
  *
  * @internal
  *
  * @coversNothing
  */
-final class AdminToolsetWritesHttpTest extends TestCase
+final class AdminWritesHttpTest extends TestCase
 {
     use CallsMcpEndpoint;
     use EnsuresPassportKeys;
@@ -199,6 +198,6 @@ final class AdminToolsetWritesHttpTest extends TestCase
      */
     private function adminCall(string $name, array $arguments): array
     {
-        return $this->mcpCall('tools/call', ['name' => $name, 'arguments' => $arguments], 'admin')->assertOk()->json();
+        return $this->mcpCall('tools/call', ['name' => $name, 'arguments' => $arguments])->assertOk()->json();
     }
 }
