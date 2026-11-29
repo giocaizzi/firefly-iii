@@ -58,7 +58,14 @@ final class CurrenciesWriteTool extends AbstractApiTool
                 InvalidArgument::fail('action', 'Exchange rates support create, update and delete.', ['allowed' => ['create', 'update', 'delete']]);
             }
 
-            return $this->writeEntity($request, $action, 'exchange-rates', 'exchange rate', CurrenciesReadTool::COMPACT['rate']);
+            $data = null;
+            if ('update' === $action) {
+                // the API's rate update requires rate, so send the current one along
+                $current = $this->api('GET', sprintf('exchange-rates/%s', $this->idArg($request)))['data']['attributes'] ?? [];
+                $data    = [...array_intersect_key($current, ['rate' => true]), ...$this->dataArg($request)];
+            }
+
+            return $this->writeEntity($request, $action, 'exchange-rates', 'exchange rate', CurrenciesReadTool::COMPACT['rate'], data: $data);
         }
         if (in_array($action, ['create', 'update', 'delete'], true)) {
             return $this->writeEntity($request, $action, 'currencies', 'currency', CurrenciesReadTool::COMPACT['currency'], [], true);

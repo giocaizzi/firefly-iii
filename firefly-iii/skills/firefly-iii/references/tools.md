@@ -209,7 +209,7 @@ Returns a plain-text confirmation. Marked `IsDestructive` (NOT idempotent — a 
 ### `bulk-create-transactions`
 - `transactions: array<TransactionSpec>` (max 100 items, required)
   - Each item: `type: enum` ∈ `{withdrawal, deposit, transfer}` + the full create-* spec
-  - Each item may carry its own `idempotency_key` and `external_id`
+  - Each item may carry its own `idempotency_key` and `external_id`; there is no batch-level `idempotency_key` (a top-level one is ignored with a warning)
 - `dry_run?: bool` — default false. Validates and returns the plan without writing: `{ data: { dry_run: true, would_create, would_replay, would_skip, total, items: [{ index, action: create|replay|skip, transaction_id?, reason?, transaction_ids?, duplicate? }] } }`. Items missing their own account (a source for withdrawals and transfers, a destination for deposits and transfers) are rejected here too, so a planned create does not fail on write.
 - `skip_duplicates?: bool` — default false. Leaves out items that already exist; the response adds `skipped` and `skipped_items: [{ index, reason, transaction_ids }]`
 - `duplicate_check?: external_id|amount_date_account` — default `external_id` (same external id). `amount_date_account` also flags an existing transaction with the same signed amount on the item's asset account (source for withdrawals/transfers, destination for deposits) within `date_window_days` (default 0); ties are reported as `possible_duplicate` and skipped too
@@ -284,10 +284,10 @@ Shared arguments:
 | `bills-write` | — (delete keeps the transactions, unlinked) | as read |
 | `piggy-banks-read` | `action` also `events` | `{id, name, target_amount, current_amount, left_to_save, percentage, currency_code, start_date, target_date, active, object_group_title, accounts}` |
 | `piggy-banks-write` | `action` also `add` \| `remove` with `account_id` + `amount` (same checks as the web form: free balance and target for add, saved amount for remove) | as read |
-| `recurrences-read` | `action` also `transactions` (`start`/`end`) | `{id, type, title, first_date, latest_date, repeat_until, nr_of_repetitions, active, repetitions (with next occurrences), transactions}` |
-| `recurrences-write` | `action` also `trigger` with `date` (creates that occurrence now); updates must resend `transactions` | as read |
+| `recurrences-read` | `action` also `transactions` (`start`/`end`) | `{id, type, title, first_date, latest_date, repeat_until, nr_of_repetitions, active, notes, repetitions (with next occurrences), transactions}` |
+| `recurrences-write` | `action` also `trigger` with `date` (creates that occurrence now); updates change only the passed fields (omitted `transactions` are kept; passed ones replace the set, matched by `id`) | as read |
 | `currencies-read` | `kind` = `currency` (default, `id` = code or `primary`) \| `rate` (`id` = rate id; list one pair with `from`/`to` + `start`/`end`) | currency `{id, code, name, symbol, decimal_places, enabled, primary}`; rate `{id, from_currency_code, to_currency_code, rate, date}` |
-| `currencies-write` | currency (`id` = code): `create` / `delete` (instance owner only), `update`, `enable`, `disable`, `primary`; rate: `create` (`from`, `to`, `rate`, `date`), `update`, `delete` | as read |
+| `currencies-write` | currency (`id` = code): `create` / `delete` (instance owner only), `update`, `enable`, `disable`, `primary`; rate: `create` (`from`, `to`, `rate`, `date`), `update` (omitted `rate` is kept), `delete` | as read |
 | `attachments-read` | — (metadata only) | `{id, attachable_type, attachable_id, filename, title, mime, size}` |
 | `attachments-write` | create: `content_base64` (max 512 KiB) + `data.filename`, `attachable_type` (`TransactionJournal`, `Account`, `Bill`, `Budget`, `Category`, `PiggyBank`, `Tag`), `attachable_id`; update: `filename`, `title`, `notes` | as read |
 | `links-read` | `kind` = `link` (default; `journal_id` lists one journal's links) \| `type` | link `{id, link_type_id, inward_id, outward_id, notes}`; type `{id, name, inward, outward, editable}` |
@@ -297,7 +297,7 @@ Shared arguments:
 | `tags-write` | `id` = tag id or name; `merge` with `into` (moves A's transactions to B, then deletes A) | `{id, tag, date, description}` |
 | `categories-write` | `create` \| `update` \| `merge` (`into`); delete stays `delete-category` | `{id, name, notes}` |
 | `accounts-write` | `create` \| `update` \| `merge` (`into`, same account type; Firefly's delete-with-move); delete stays `delete-account` | `{id, name, type, account_role, currency_code, current_balance, iban, active}` |
-| `webhooks-write` | needs `allow_webhooks`; updates must resend `triggers`, `responses`, `deliveries` | `{id, title, active, url, triggers, responses, deliveries}` (no secret; `verbose` has it) |
+| `webhooks-write` | needs `allow_webhooks`; updates keep omitted `triggers`, `responses`, `deliveries` | `{id, title, active, url, triggers, responses, deliveries}` (no secret; `verbose` has it) |
 
 ### `export-transactions`
 - `start?`, `end?` (default the last year), `accounts?: int[]` (asset accounts, default all), `columns?: string[]` (keep these CSV columns, in this order), `max_bytes?: int` (default 100000, max 1000000)
