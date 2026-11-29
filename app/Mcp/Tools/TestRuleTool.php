@@ -50,9 +50,11 @@ use League\Fractal\Resource\Collection as FractalCollection;
  * RulePreview of each match; nothing is changed.
  *
  * Compact rows carry `rules` (the ids that act on the row) and either `before` / `after` (only
- * the fields that change), `unchanged: true`, and `effects` for outcomes the preview cannot
- * settle. `meta.count` counts every match, `meta.changing` the ones that would change;
- * `changing_only` pages through those alone. `verbose=true` returns the plain JSON:API document.
+ * the fields that change) or `unchanged: true`, plus `effects` for what the fields do not show
+ * (refusals, created accounts, outcomes the preview cannot settle). `meta.count` counts every
+ * match, `meta.changing` the ones with a definite change, `meta.uncertain` the others whose
+ * outcome the preview cannot settle; `changing_only` pages through the changing ones alone.
+ * `verbose=true` returns the plain JSON:API document.
  */
 #[Description('Dry-run a rule or rule group: each matching transaction with the before/after values its actions would set, plus counts. Changes nothing.')]
 #[IsReadOnly]
@@ -65,7 +67,7 @@ final class TestRuleTool extends AbstractMcpTool
     use SelectsRules;
     use ValidatesRuleInput;
 
-    /** @var array<int, array{rules: list<int>, before: array<string, mixed>, after: array<string, mixed>, effects: list<string>}> journal id => prediction */
+    /** @var array<int, array{rules: list<int>, before: array<string, mixed>, after: array<string, mixed>, effects: list<string>, uncertain: bool}> journal id => prediction */
     private array $preview = [];
 
     /** @var array<int, int> group id => its first journal id (compact single-split rows carry the group id only) */
@@ -88,7 +90,8 @@ final class TestRuleTool extends AbstractMcpTool
             $first                                      = reset($group['transactions']);
             $this->groupJournals[(int) $group['id']] = (int) $first['transaction_journal_id'];
         }
-        $changing             = $found->filter(fn(array $group): bool => $this->groupChanges($group));
+        $changing             = $found->filter(fn(array $group): bool => $this->groupHas($group, static fn(array $prediction): bool => [] !== $prediction['after']));
+        $uncertain            = $found->filter(fn(array $group): bool => $this->groupHas($group, static fn(array $prediction): bool => $prediction['uncertain']))->diffKeys($changing);
         $rows                 = $changingOnly ? $changing->values() : $found;
 
         $enrichment = new TransactionGroupEnrichment();
@@ -101,7 +104,8 @@ final class TestRuleTool extends AbstractMcpTool
         $document                  = $this->jsonApiManager()->createData($resource)->toArray();
         $document['meta']['count'] = $count;
         if (!(bool) $request->get('verbose', false)) {
-            $document['meta']['changing'] = $changing->count();
+            $document['meta']['changing']  = $changing->count();
+            $document['meta']['uncertain'] = $uncertain->count();
         }
 
         return $this->respondJsonApi($document, $request);
@@ -170,13 +174,14 @@ final class TestRuleTool extends AbstractMcpTool
     }
 
     /**
-     * @param array<string, mixed> $group
+     * @param array<string, mixed>                                                                                                        $group
+     * @param callable(array{rules: list<int>, before: array<string, mixed>, after: array<string, mixed>, effects: list<string>, uncertain: bool}): bool $test
      */
-    private function groupChanges(array $group): bool
+    private function groupHas(array $group, callable $test): bool
     {
         foreach ($group['transactions'] ?? [] as $journal) {
             $prediction = $this->preview[(int) $journal['transaction_journal_id']] ?? null;
-            if (null !== $prediction && ([] !== $prediction['after'] || [] !== $prediction['effects'])) {
+            if (null !== $prediction && $test($prediction)) {
                 return true;
             }
         }
@@ -207,15 +212,21 @@ final class TestRuleTool extends AbstractMcpTool
     }
 
     /**
-     * @param array<string, mixed>                                                                                    $row
-     * @param null|array{rules: list<int>, before: array<string, mixed>, after: array<string, mixed>, effects: list<string>} $prediction
+     * A definite change shows before/after, an unsettled outcome only its effects, anything else
+     * is `unchanged` (with the effects that explain why, such as a refused action).
+     *
+     * @param array<string, mixed>                                                                                                     $row
+     * @param null|array{rules: list<int>, before: array<string, mixed>, after: array<string, mixed>, effects: list<string>, uncertain: bool} $prediction
      *
      * @return array<string, mixed>
      */
     private static function predicted(array $row, null|array $prediction): array
     {
-        if (null === $prediction || ([] === $prediction['after'] && [] === $prediction['effects'])) {
+        if (null === $prediction) {
             return [...$row, 'unchanged' => true];
+        }
+        if ([] === $prediction['after'] && !$prediction['uncertain']) {
+            $row['unchanged'] = true;
         }
         if ([] !== $prediction['after']) {
             $row['before'] = $prediction['before'];
