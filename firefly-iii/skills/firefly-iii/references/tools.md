@@ -149,7 +149,7 @@ Note: `list-webhooks` honors the instance-wide `allow_webhooks` flag — returns
 - Returns: per-source income rollup.
 
 ### `chart-data`
-Superseded by `search-transactions` / `list-transactions` with `aggregate` (`group_by: month` for a time series, `category` for a breakdown); kept for compatibility.
+Superseded by `search-transactions` / `list-transactions` with `aggregate` (`group_by: month` for a time series, `category` for a breakdown).
 - `chart_type: enum` ∈ `{account_balances, category_expenses, budget_vs_actual}` (required)
 - `start: date` (required), `end: date` (required)
 - Returns: chart-row array; each row carries its own `currency_code`.
@@ -214,7 +214,7 @@ Returns a plain-text confirmation. Marked `IsDestructive` (NOT idempotent — a 
 - `skip_duplicates?: bool` — default false. Leaves out items that already exist; the response adds `skipped` and `skipped_items: [{ index, reason, transaction_ids }]`
 - `duplicate_check?: external_id|amount_date_account` — default `external_id` (same external id). `amount_date_account` also flags an existing transaction with the same signed amount on the item's asset account (source for withdrawals/transfers, destination for deposits) within `date_window_days` (default 0); ties are reported as `possible_duplicate` and skipped too
 - All-or-nothing inside a single DB transaction. Any validation failure aborts; zero inserts.
-- Response: `{ data: { created, replayed, total, transactions: [{ index, replayed, transaction }] }, meta: { primary_currency } }` with a compact row per item; `verbose: true` returns `[{ index, replayed, document }]` with the raw JSON:API document per item. Without the import options the call behaves exactly as before.
+- Response: `{ data: { created, replayed, total, transactions: [{ index, replayed, transaction }] }, meta: { primary_currency } }` with a compact row per item; `verbose: true` returns `[{ index, replayed, document }]` with the raw JSON:API document per item.
 
 - After a timeout, resend the same batch with the same keys: committed items replay (`replayed: true`, original transaction), nothing is duplicated.
 
