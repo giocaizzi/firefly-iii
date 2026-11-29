@@ -30,6 +30,8 @@ Output is tuned for token budgets:
 
 A Firefly III instance with the MCP endpoint enabled (`allow_mcp=true`, default). The endpoint ships with Firefly III v6.7.0+; if you're on v6.6.x or earlier, upgrade to pick it up.
 
+The server speaks MCP revision `2026-07-28` (stateless: `server/discover`, protocol version and client capabilities in every request's `_meta`) and still serves clients that open with `initialize` on `2025-11-25`, `2025-06-18` or `2025-03-26` (a `2024-11-05` client is offered `2025-11-25`). A reverse proxy in front of the endpoint must forward the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` request headers unchanged: on `2026-07-28` requests a missing or mismatched header is a `400` with JSON-RPC error `-32020`. Requests carrying a browser `Origin` other than loopback or `APP_URL` get a `403`; list extra origins in `MCP_ALLOWED_ORIGINS` (comma-separated).
+
 An MCP-aware AI assistant capable of loading plugin bundles (skills, commands, agents, `.mcp.json`). The plugin content itself is assistant-agnostic.
 
 ## Install
@@ -67,10 +69,24 @@ curl -sS "$FIREFLY_URL/api/v1/mcp" \
   -H "Authorization: Bearer $FIREFLY_PAT" \
   -H "Accept: application/json, text/event-stream" \
   -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+  -H "MCP-Protocol-Version: 2026-07-28" \
+  -H "Mcp-Method: server/discover" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
 ```
 
-Successful handshake → `result.serverInfo.name = "Firefly III MCP"`.
+Success → `result.supportedVersions` contains `"2026-07-28"` and `result._meta["io.modelcontextprotocol/serverInfo"].name = "Firefly III MCP"`.
+
+Older clients use the `initialize` handshake, which still works without the extra headers:
+
+```
+curl -sS "$FIREFLY_URL/api/v1/mcp" \
+  -H "Authorization: Bearer $FIREFLY_PAT" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+```
+
+Success → `result.protocolVersion = "2025-11-25"` and `result.serverInfo.name = "Firefly III MCP"`.
 
 ## License
 

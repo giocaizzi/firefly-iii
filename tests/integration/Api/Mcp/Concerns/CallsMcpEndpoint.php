@@ -31,11 +31,18 @@ use PHPUnit\Framework\Assert;
 /**
  * Drives the MCP server over its real HTTP mount (`/api/v1/mcp`) rather than the
  * in-process laravel/mcp harness, so the route, the `auth:api` + feature-flag
- * middleware, JSON-RPC dispatch and envelope serialisation are all exercised.
+ * middleware, the MCP header validation, JSON-RPC dispatch and envelope serialisation
+ * are all exercised.
+ *
+ * Requests speak protocol revision 2026-07-28 (protocol metadata in `params._meta` plus the
+ * mirrored MCP-Protocol-Version / Mcp-Method / Mcp-Name headers); `initialize` and
+ * legacyCall() use the pre-2026 stateless path older clients still take.
  */
 trait CallsMcpEndpoint
 {
     private const string MCP_ENDPOINT = '/api/v1/mcp';
+
+    private const string MCP_PROTOCOL = '2026-07-28';
 
     /**
      * Flip the runtime feature flag the McpFeatureFlag middleware gates on.
@@ -46,9 +53,10 @@ trait CallsMcpEndpoint
     }
 
     /**
-     * POST a single JSON-RPC request to the MCP endpoint. Empty params are encoded as a
-     * JSON object (`{}`) rather than an array so the server's schema coercion sees the
-     * shape it expects.
+     * POST a single JSON-RPC request to the MCP endpoint as a 2026-07-28 client. Empty params
+     * are encoded as a JSON object (`{}`) rather than an array so the server's schema
+     * coercion sees the shape it expects. `initialize` only exists for legacy clients, so it
+     * is sent without protocol metadata.
      *
      * `$toolset` is sent as the `toolset` query parameter; null leaves it off (the everyday default).
      *
@@ -56,14 +64,49 @@ trait CallsMcpEndpoint
      */
     protected function mcpCall(string $method, array $params = [], ?string $toolset = null): TestResponse
     {
+        if ('initialize' === $method) {
+            return $this->legacyCall($method, $params, $toolset);
+        }
+        $params['_meta'] = [
+            'io.modelcontextprotocol/protocolVersion'    => self::MCP_PROTOCOL,
+            'io.modelcontextprotocol/clientCapabilities' => new \stdClass(),
+            ...(array) ($params['_meta'] ?? [])
+        ];
+        $headers         = ['MCP-Protocol-Version' => self::MCP_PROTOCOL, 'Mcp-Method' => $method];
+        $name            = match ($method) {
+            'tools/call', 'prompts/get' => $params['name'] ?? null,
+            'resources/read'            => $params['uri'] ?? null,
+            default                     => null
+        };
+        if (is_string($name)) {
+            $headers['Mcp-Name'] = $name;
+        }
+
+        return $this->rawMcpPost(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], $headers, $toolset);
+    }
+
+    /**
+     * POST a JSON-RPC request the way a pre-2026-07-28 client does: no `_meta` protocol fields
+     * and no MCP request headers.
+     *
+     * @param array<string, mixed> $params
+     */
+    protected function legacyCall(string $method, array $params = [], ?string $toolset = null): TestResponse
+    {
+        return $this->rawMcpPost(['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => [] === $params ? new \stdClass() : $params], [], $toolset);
+    }
+
+    /**
+     * POST an arbitrary JSON-RPC body with extra headers (for header/metadata negative cases).
+     *
+     * @param array<string, mixed>  $body
+     * @param array<string, string> $headers
+     */
+    protected function rawMcpPost(array $body, array $headers = [], ?string $toolset = null): TestResponse
+    {
         $url = null === $toolset ? self::MCP_ENDPOINT : sprintf('%s?toolset=%s', self::MCP_ENDPOINT, urlencode($toolset));
 
-        return $this->postJson($url, [
-            'jsonrpc' => '2.0',
-            'id'      => 1,
-            'method'  => $method,
-            'params'  => [] === $params ? new \stdClass() : $params,
-        ], ['Accept' => 'application/json, text/event-stream']);
+        return $this->postJson($url, $body, ['Accept' => 'application/json, text/event-stream', ...$headers]);
     }
 
     /**

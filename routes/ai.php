@@ -24,6 +24,7 @@ declare(strict_types=1);
 
 use FireflyIII\Http\Middleware\McpFeatureFlag;
 use FireflyIII\Mcp\Servers\FireflyServer;
+use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 // TEMP: re-enable together with the CheckToken middleware below.
 // use Laravel\Passport\Http\Middleware\CheckToken;
@@ -39,13 +40,20 @@ Mcp::oauthRoutes();
 // registers it as-is; routes/ai.php is loaded outside the api/ group, so the
 // final URL is exactly /api/v1/mcp).
 //
-// Middleware order (top-down):
+// Middleware order (top-down). Registrar::web() attaches laravel/mcp's own
+// middleware when it creates the route, so anything added with ->middleware()
+// runs after it; the feature flag sits in a surrounding group to run first.
 //   1. McpFeatureFlag — if `allow_mcp` is off, return 404. The route simply
-//      doesn't exist for that instance, so clients shouldn't try to OAuth in.
-//   2. auth:api — Passport bearer auth; missing/invalid token returns 401 +
-//      WWW-Authenticate (set automatically by laravel/mcp's middleware), which
-//      is what kicks MCP clients into the OAuth discovery flow.
-//   3. CheckToken (scope=mcp:use) — token is valid but lacks the MCP scope.
+//      doesn't exist for that instance (POST, GET and DELETE alike), so clients
+//      shouldn't try to OAuth in, and a malformed request can't reveal it.
+//   2. laravel/mcp: ValidateOrigin (403 for a browser Origin other than loopback,
+//      APP_URL or mcp.allowed_origins), ReorderJsonAccept, ValidateMcpHeaders
+//      (2026-07-28 requests: MCP-Protocol-Version / Mcp-Method / Mcp-Name must
+//      match the body, else 400 + JSON-RPC -32020), AddWwwAuthenticateHeader.
+//   3. auth:api — Passport bearer auth; missing/invalid token returns 401 +
+//      WWW-Authenticate (added by AddWwwAuthenticateHeader, which must wrap it),
+//      which is what kicks MCP clients into the OAuth discovery flow.
+//   4. CheckToken (scope=mcp:use) — token is valid but lacks the MCP scope.
 //
 // TEMP: the mcp:use scope gate is disabled for now. Firefly mints Personal
 // Access Tokens with empty scopes, and Token::can() returns false on empty
@@ -53,8 +61,9 @@ Mcp::oauthRoutes();
 // scope (or OAuth becomes the only client path), any valid bearer is accepted.
 // Re-enable by uncommenting the CheckToken import + line below and dropping the
 // skip in McpScopeTest::testGivenTokenWithoutMcpUseScopeThenRequestIsRejected.
-Mcp::web('/api/v1/mcp', FireflyServer::class)->middleware([
-    McpFeatureFlag::class,
-    'auth:api',
-    // CheckToken::using('mcp:use'),
-]);
+Route::middleware(McpFeatureFlag::class)->group(static function (): void {
+    Mcp::web('/api/v1/mcp', FireflyServer::class)->middleware([
+        'auth:api',
+        // CheckToken::using('mcp:use'),
+    ]);
+});

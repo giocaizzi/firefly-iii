@@ -94,11 +94,12 @@ final class ToolsetTest extends TestCase
         $admin    = ['name' => self::ADMIN_TOOL, 'arguments' => new \stdClass()];
         $everyday = ['name' => self::EVERYDAY_TOOL, 'arguments' => new \stdClass()];
 
-        $body     = $this->mcpCall('tools/call', $admin)->assertOk()->json();
+        // laravel/mcp 1.x answers JSON-RPC errors with HTTP 400 (−32601 → 404, −32603 → 500).
+        $body     = $this->mcpCall('tools/call', $admin)->assertStatus(400)->json();
         self::assertSame(-32602, $body['error']['code'] ?? null);
         self::assertStringContainsString('toolset=admin', $body['error']['message'] ?? '');
 
-        $body     = $this->mcpCall('tools/call', $everyday, 'admin')->assertOk()->json();
+        $body     = $this->mcpCall('tools/call', $everyday, 'admin')->assertStatus(400)->json();
         self::assertSame(-32602, $body['error']['code'] ?? null);
         self::assertStringContainsString('everyday toolset', $body['error']['message'] ?? '');
 
