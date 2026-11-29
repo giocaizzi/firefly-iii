@@ -92,6 +92,42 @@ final class SearchTransactionsToolTest extends TestCase
         self::assertArrayHasKey('pagination', $payload['meta']);
     }
 
+    /**
+     * Firefly reads `amount_more:abc` as 0, which matched every transaction; the tool refuses it.
+     *
+     * @covers \FireflyIII\Mcp\Tools\SearchTransactionsTool
+     */
+    public function testGivenNonNumericAmountWhenSearchingThenRejectsTheQuery(): void
+    {
+        $user = $this->createAuthenticatedUser();
+
+        foreach (['amount_more:abc ((', 'amount_less:x', '-amount_is:ten', 'foreign_amount_more:abc'] as $query) {
+            $this->invokeTool($user, SearchTransactionsTool::class, ['query' => $query])->assertHasErrors(['needs a number']);
+            $this->invokeTool($user, SearchTransactionsTool::class, ['query' => $query, 'aggregate' => true, 'rows' => false])->assertHasErrors(['needs a number']);
+        }
+    }
+
+    /**
+     * @covers \FireflyIII\Mcp\Tools\SearchTransactionsTool
+     */
+    public function testGivenUnbalancedParenthesesWhenSearchingThenWarns(): void
+    {
+        $user        = $this->createAuthenticatedUser();
+        $source      = $this->createAccount($user, AccountTypeEnum::ASSET, 'Checking');
+        $destination = $this->createAccount($user, AccountTypeEnum::EXPENSE, 'Supermarket');
+        $this->createWithdrawal($user, $source, $destination, '42.00', 'groceries');
+
+        $payload = $this->decodeJson($this->invokeTool($user, SearchTransactionsTool::class, ['query' => 'groceries amount_more:5 ((']));
+        self::assertCount(1, $payload['data']);
+        self::assertStringContainsString('Unbalanced parentheses', implode(' ', $payload['meta']['warnings'] ?? []));
+
+        $aggregate = $this->decodeJson($this->invokeTool($user, SearchTransactionsTool::class, ['query' => 'groceries )(', 'aggregate' => true, 'rows' => false]));
+        self::assertStringContainsString('Unbalanced parentheses', implode(' ', $aggregate['meta']['warnings'] ?? []));
+
+        $balanced = $this->decodeJson($this->invokeTool($user, SearchTransactionsTool::class, ['query' => 'groceries "(note"']));
+        self::assertArrayNotHasKey('warnings', $balanced['meta'] ?? []);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
