@@ -35,7 +35,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('Chart series: account_balances, category_expenses or budget_vs_actual.')]
+#[Description('Chart series: account_balances, category_expenses or budget_vs_actual. Superseded by search-transactions with aggregate (group_by: month/category) for totals and time series.')]
 #[IsReadOnly]
 #[IsIdempotent]
 final class ChartDataTool extends AbstractMcpTool

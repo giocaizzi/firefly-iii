@@ -24,6 +24,7 @@ declare(strict_types=1);
 
 namespace FireflyIII\Mcp\Tools;
 
+use FireflyIII\Mcp\Support\InvalidArgument;
 use FireflyIII\Models\AuditLogEntry;
 use FireflyIII\Models\TransactionGroup;
 use FireflyIII\Models\TransactionJournal;
@@ -53,7 +54,7 @@ final class GetAuditLogTool extends AbstractMcpTool
         $input         = $request->toArray();
         $transactionId = array_key_exists('transaction_id', $input) ? (int) $input['transaction_id'] : 0;
         if ($transactionId <= 0) {
-            return Response::error('transaction_id is required and must be a positive integer.');
+            InvalidArgument::fail('transaction_id', 'transaction_id is required and must be a positive integer.');
         }
 
         /** @var User $user */
@@ -62,7 +63,7 @@ final class GetAuditLogTool extends AbstractMcpTool
         /** @var null|TransactionGroup $group */
         $group = TransactionGroup::where('user_id', $user->id)->find($transactionId);
         if (null === $group) {
-            return Response::error(sprintf('Transaction #%d not found.', $transactionId));
+            self::notFound(sprintf('Transaction #%d not found.', $transactionId), null, 'transaction_id', $transactionId);
         }
 
         // Ownership is already enforced by the user-scoped group lookup above; the

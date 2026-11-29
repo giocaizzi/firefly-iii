@@ -24,6 +24,7 @@ declare(strict_types=1);
 
 namespace FireflyIII\Mcp\Tools;
 
+use FireflyIII\Mcp\Support\InvalidArgument;
 use FireflyIII\Mcp\Tools\Concerns\ShapesRules;
 use FireflyIII\Repositories\Rule\RuleRepositoryInterface;
 use FireflyIII\Transformers\RuleTransformer;
@@ -47,7 +48,7 @@ final class GetRuleTool extends AbstractMcpTool
     {
         $ruleId = $this->positiveIntArg($request, 'rule_id', 0);
         if (0 === $ruleId) {
-            return Response::error('rule_id is required and must be a positive integer.');
+            InvalidArgument::fail('rule_id', 'rule_id is required and must be a positive integer.');
         }
 
         /** @var User $user */
@@ -57,7 +58,7 @@ final class GetRuleTool extends AbstractMcpTool
 
         $rule = $repository->find($ruleId);
         if (null === $rule) {
-            return Response::error(sprintf('Rule #%d not found.', $ruleId));
+            self::notFound(sprintf('Rule #%d not found.', $ruleId), null, 'rule_id', $ruleId);
         }
 
         $transformer = app(RuleTransformer::class);

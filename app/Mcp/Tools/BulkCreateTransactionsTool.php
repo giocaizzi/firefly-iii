@@ -110,6 +110,17 @@ final class BulkCreateTransactionsTool extends AbstractMcpTool
                 continue;
             }
 
+            // The store rules alone accept a line without its own account, so the dry run promised
+            // a create that the write then refused; withdrawals and transfers need a source,
+            // deposits and transfers a destination (the other side may fall back to cash).
+            foreach (self::requiredSides($type) as $side) {
+                if (!self::hasAccount($item, $side)) {
+                    $itemErrors[] = ['index' => $index, 'errors' => [$side . '_id' => sprintf('A %s needs %s_id or %s_name.', $type, $side, $side)]];
+
+                    continue 2;
+                }
+            }
+
             $idempotencyKey = array_key_exists('idempotency_key', $item) ? (string) $item['idempotency_key'] : '';
             if (null !== $this->rejectInvalidIdempotencyKey($idempotencyKey)) {
                 $itemErrors[] = ['index' => $index, 'errors' => ['idempotency_key' => 'must be printable ASCII and at most 128 chars.']];
@@ -339,6 +350,31 @@ final class BulkCreateTransactionsTool extends AbstractMcpTool
         }
 
         return $validator->errors()->toArray();
+    }
+
+    /**
+     * The account sides a transaction type cannot leave out.
+     *
+     * @return list<string>
+     */
+    private static function requiredSides(string $type): array
+    {
+        return match ($type) {
+            'withdrawal' => ['source'],
+            'deposit'    => ['destination'],
+            default      => ['source', 'destination']
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $item
+     */
+    private static function hasAccount(array $item, string $side): bool
+    {
+        $id   = $item[$side . '_id'] ?? null;
+        $name = $item[$side . '_name'] ?? null;
+
+        return (null !== $id && '' !== $id) || (is_string($name) && '' !== trim($name));
     }
 
     /**

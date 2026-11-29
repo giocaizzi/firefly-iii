@@ -76,8 +76,8 @@ trait AggregatesTransactions
         return [
             'aggregate'          => $schema
                 ->boolean()
-                ->description('Add count + per-currency sums over all pages (positive per type; net = deposit - withdrawal).'),
-            'group_by'           => $schema->string()->enum(TransactionAggregator::GROUP_BY)->description('Split the aggregate; account = own side.'),
+                ->description('Add count + sums per currency over all pages (positive per type; net = deposit - withdrawal); no cross-currency grand total.'),
+            'group_by'           => $schema->string()->enum(TransactionAggregator::GROUP_BY)->description('Split the aggregate; account = own side; totals stay per currency.'),
             'include_categories' => $schema->array()->items($schema->string())->description('Aggregate only these categories (ids/names).'),
             'exclude_categories' => $schema->array()->items($schema->string())->description('Leave these categories out of the aggregate.'),
             'rows'               => $schema->boolean()->description('false = aggregate only.')

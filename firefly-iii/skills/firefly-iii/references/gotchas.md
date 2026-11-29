@@ -6,7 +6,7 @@ Edge cases and known quirks. Skim once; come back when something behaves unexpec
 
 - **Currency is inherited from the source account on every create-*.** There is no `currency_code` arg. The server uses the asset (or revenue) account's currency. This is intentional — it removes a category of "I accidentally created a USD txn on my EUR account" mistakes.
 - **Cross-currency transfers are explicitly rejected.** `create-transfer` errors when source and destination accounts have different currencies. The MCP MVP doesn't support the exchange-rate side of the conversation; cross-currency belongs in the Firefly web UI.
-- **Aggregate tools emit per-row currency.** `insight-expense`, `insight-income`, and `chart-data` rows each carry their own `currency_code`. Don't sum across currencies blindly — group by currency first or surface the multi-currency case to the user.
+- **Aggregate tools emit per-row currency.** `insight-expense`, `insight-income`, and `chart-data` rows each carry their own `currency_code`. Don't sum across currencies blindly — use `group_by: currency` or surface the multi-currency case to the user. No tool returns a cross-currency grand total.
 - **`aggregate` and tag `stats` sums are per currency and positive.** Each `totals` row is `{currency, count, withdrawal, deposit, transfer?, <other type>?, net}`: every type sum is a positive magnitude in the transaction's own currency (foreign amounts are not converted), `net` = deposit − withdrawal, transfers are not in `net`.
 
 ## Dates
@@ -35,7 +35,7 @@ Edge cases and known quirks. Skim once; come back when something behaves unexpec
 
 ## Concurrent edits
 
-- `update-transaction` (`if_unmodified_since: "<updated_at>"`) and `classify-transactions` (`if_unmodified_since: {"<id>": "<updated_at>"}`) refuse to write a transaction changed after the `updated_at` you read; the error / row status is `conflict`. Get `updated_at` from any transaction read with `fields: ["updated_at"]` (not in the default row). Precision is one second.
+- `update-transaction` (`if_unmodified_since: "<updated_at>"`) and `classify-transactions` (`if_unmodified_since: {"<id>": "<updated_at>"}`) refuse to write a transaction changed after the `updated_at` you read; the error / row status is `conflict`. Get `updated_at` from any transaction read with `fields: ["updated_at"]` (not in the default row). Precision is one second. The check covers that transaction's own row only: an account balance moved by other transactions is not a conflict.
 
 ## Deleting accounts
 
@@ -45,7 +45,8 @@ Edge cases and known quirks. Skim once; come back when something behaves unexpec
 
 - Default page size is 25, maximum 200. `limit` above 200, `page`/`limit` below 1, unknown enum values (e.g. `type=zzz`) and malformed dates are rejected with `{"error":"invalid_argument","field":..,"message":..}` — never silently coerced.
 - `meta.pagination` is preserved verbatim. To page forward: when `meta.has_more` is true, refetch with `page=<meta.next_page>`.
-- `search-transactions` ignores unknown or malformed operators and lists them in `meta.warnings`; check it before concluding there are no matches.
+- `search-transactions` ignores unknown operators and unbalanced parentheses and lists them in `meta.warnings`; check it before concluding there are no matches. An amount operator with a non-numeric value (`amount_more:abc`) is an error, not a filter on 0.
+- `list-transactions` without `type` covers withdrawals, deposits and transfers only; `search-transactions` also finds opening balances and reconciliations. Use `type: all` when comparing their totals.
 - Don't iterate every page when an aggregate tool would answer the question — see [recipes.md](recipes.md). `aggregate: true` sums every match, not just the returned page.
 - `include_categories` / `exclude_categories` filter the aggregate only; to filter the rows, use query operators (`category_is:`, `-category_is:`).
 - `group_by: tag` counts a transaction once in each of its tags, so tag groups can add up to more than the total. Uncategorized / untagged rows fall in the `(none)` group.
@@ -86,7 +87,8 @@ Edge cases and known quirks. Skim once; come back when something behaves unexpec
 ## Authentication
 
 - Bearer Personal Access Token. The plugin's `.mcp.json` injects `Authorization: Bearer ${user_config.firefly_token}`.
-- Token expiry is per Firefly's own PAT lifetime (effectively non-expiring unless revoked). A `401` means the user revoked it or rotated their secret.
+- Token expiry is per Firefly's own PAT lifetime (effectively non-expiring unless revoked). A `401` means the user revoked it or rotated their secret, or the PAT predates the MCP scopes (created before `mcp:use` became the default): tell the user to create a new Personal Access Token.
+- Scopes: `mcp:use` = everything, `mcp:read` = read-only tools and resources, `mcp:write` = every other tool. A `403` with `insufficient_scope` names the scope the call needs; the token has to be re-issued with it.
 - Tools are scoped to the token owner. The only instance-admin actions are the ones the REST API reserves for owners (currency create/delete, link-type writes).
 
 ## Audit logging

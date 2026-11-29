@@ -147,7 +147,7 @@ final class UpdateTransactionTool extends AbstractMcpTool
             'notes'            => $schema->string()->description('Replaces notes.'),
             ...$this->optionalLineSchema($schema),
             ...$this->classificationEditSchema($schema),
-            'if_unmodified_since' => $schema->string()->description('updated_at you read; newer = conflict, no write.'),
+            'if_unmodified_since' => $schema->string()->description('updated_at you read; newer = conflict, no write. Guards this transaction only, not account balances.'),
             ...$this->createMissingSchema($schema),
             ...$this->writeOutputSchema($schema)
         ];

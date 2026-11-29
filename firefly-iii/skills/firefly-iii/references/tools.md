@@ -29,12 +29,12 @@ Invalid arguments return `{"error":"invalid_argument","field":..,"message":..}`.
 - Compact row: `{ id, name, type, currency, current_balance, active }`
 
 ### `get-account`
-- One of `id?: int` or `name?: string` required
+- One of `id?: int` or `name?: string` required; nothing found → `{"error":"invalid_argument","field":"id"|"name","message":"Account not found.","received":..}` (same shape for every `get-*` tool)
 
 ### `list-transactions`
 - `start?: date`, `end?: date` (ISO 8601)
 - `account_id?: int` or `account_name?: string`
-- `type?: enum` ∈ `{withdrawal, deposit, transfer, opening_balance, reconciliation, all, default}`
+- `type?: enum` ∈ `{withdrawal, deposit, transfer, opening_balance, reconciliation, all, default}` — `default` is withdrawal + deposit + transfer, so opening balances and reconciliations are left out; `search-transactions` covers every type, so pass `type: all` to compare totals
 - `page?: int`, `limit?: int`
 - Aggregate args (see below)
 - An unknown `account_name` / `account_id` is an error (it no longer silently lists everything)
@@ -63,18 +63,18 @@ Invalid arguments return `{"error":"invalid_argument","field":..,"message":..}`.
 ## Read — search
 
 ### `search-transactions`
-- `query: string` (required) — Firefly's search-operator grammar (`amount_more:`, `date_after:`, `category_is:`, etc.); full syntax and operator list in the `firefly-iii://help/search` resource. Unknown operators are listed in `meta.warnings`.
+- `query: string` (required) — Firefly's search-operator grammar (`amount_more:`, `date_after:`, `category_is:`, etc.); full syntax and operator list in the `firefly-iii://help/search` resource. Unknown operators and unbalanced parentheses are listed in `meta.warnings`; an amount operator with a non-numeric value (`amount_more:abc`) is an `invalid_argument` error, because Firefly would read it as 0 and match everything.
 - `start?: date`, `end?: date` — folded into the query as `date_after:` / `date_before:` if not already present
 - `page?: int`, `limit?: int`
 - Aggregate args (see below)
 
 ### Aggregate args (`search-transactions`, `list-transactions`)
 - `aggregate?: bool` — adds `aggregate: { count, totals, group_by?, groups? }` computed over **every** match, not just the page
-- `group_by?: enum` ∈ `{month, category, tag, source, destination, account, type}` — `groups: [{ key, id?, count, totals }]`; `account` = the own side (source; destination for deposits); `(none)` collects uncategorized / untagged rows
+- `group_by?: enum` ∈ `{month, category, tag, source, destination, account, type, currency}` — `groups: [{ key, id?, count, totals }]`; `account` = the own side (source; destination for deposits); `currency` = one group per transaction currency (key = code, id = currency id); `(none)` collects uncategorized / untagged rows
 - `include_categories?: string[]`, `exclude_categories?: string[]` — category ids or names (case-insensitive); filter the aggregate only
 - `rows?: bool` — `false` returns `{ aggregate, meta }` without rows
 - Setting any of `group_by`, the category lists or `rows` implies `aggregate: true`
-- `totals: [{ currency, count, withdrawal, deposit, transfer?, net }]` — positive sums per type in the transaction's currency; `net` = deposit − withdrawal
+- `totals: [{ currency, count, withdrawal, deposit, transfer?, net }]` — positive sums per type in the transaction's currency; `net` = deposit − withdrawal. There is no cross-currency grand total: with several currencies you get one row each.
 
 ### `match-transactions`
 Matches rows the caller already parsed (no file parsing, no provider logic) against stored transactions. Read-only.
@@ -114,8 +114,10 @@ Rule titles and descriptions come back HTML-decoded (`&` rather than `&amp;`); `
 ### `test-rule`
 - `rule_id?: int` or `rule_group_id?: int` (the group's active rules) — one required
 - `start?: date`, `end?: date`, `transaction_ids?: int[]` (group ids), `account_ids?: int[]` — narrow the dry run
+- `changing_only?: bool` — only the matches the rule(s) would actually change
 - `page?: int`, `limit?: int`, transaction output args
-- Compact transaction rows of every match the rule(s) would act on; `meta.count` = total matches. Changes nothing.
+- Compact transaction rows of every match, each with `rules` (the rule ids that act on it) and a preview of the rule's actions: `before` / `after` hold only the fields that would change (`description`, `type`, `amount`, `source`, `destination`, `category`, `budget`, `bill`, `tags`, `notes`, or `deleted: true`), `unchanged: true` when nothing would change, and `effects` for outcomes the preview cannot settle (a budget or bill that does not exist, piggy bank updates, conversions or account changes Firefly may refuse). Split groups carry the preview per split. `meta.count` = total matches, `meta.changing` = matches that would change. `compact: false` and `verbose: true` return the rows without the preview (`verbose` keeps the plain JSON:API document). Changes nothing.
+- The preview replays the actions in memory on today's data; a rule that only matches after an earlier rule changed a transaction is not foreseen.
 
 ### `get-audit-log`
 - `transaction_id: int` (required)
@@ -147,6 +149,7 @@ Note: `list-webhooks` honors the instance-wide `allow_webhooks` flag — returns
 - Returns: per-source income rollup.
 
 ### `chart-data`
+Superseded by `search-transactions` / `list-transactions` with `aggregate` (`group_by: month` for a time series, `category` for a breakdown).
 - `chart_type: enum` ∈ `{account_balances, category_expenses, budget_vs_actual}` (required)
 - `start: date` (required), `end: date` (required)
 - Returns: chart-row array; each row carries its own `currency_code`.
@@ -191,7 +194,7 @@ Same schema as withdrawal.
 - All other fields optional; same shape as create-* but every field optional. Server validates against `UpdateTransactionRequest::rules()`.
 - `tags` replaces the tag set; `add_tags?: string[]` / `remove_tags?: string[]` merge with it (case-insensitive)
 - `clear_category?`, `clear_budget?`, `clear_bill?: bool` — unlink; cannot be combined with an id or name for the same relation
-- `if_unmodified_since?: string` — the `updated_at` you read; a newer change returns `{"error":"conflict",...}` and nothing is written
+- `if_unmodified_since?: string` — the `updated_at` you read; a newer change returns `{"error":"conflict",...}` and nothing is written. It guards this transaction's own fields only: account balances and other transactions can still change in between.
 
 Marked `IsDestructive` + `IsIdempotent`.
 
@@ -207,11 +210,11 @@ Returns a plain-text confirmation. Marked `IsDestructive` (NOT idempotent — a 
 - `transactions: array<TransactionSpec>` (max 100 items, required)
   - Each item: `type: enum` ∈ `{withdrawal, deposit, transfer}` + the full create-* spec
   - Each item may carry its own `idempotency_key` and `external_id`
-- `dry_run?: bool` — default false. Validates and returns the plan without writing: `{ data: { dry_run: true, would_create, would_replay, would_skip, total, items: [{ index, action: create|replay|skip, transaction_id?, reason?, transaction_ids?, duplicate? }] } }`
+- `dry_run?: bool` — default false. Validates and returns the plan without writing: `{ data: { dry_run: true, would_create, would_replay, would_skip, total, items: [{ index, action: create|replay|skip, transaction_id?, reason?, transaction_ids?, duplicate? }] } }`. Items missing their own account (a source for withdrawals and transfers, a destination for deposits and transfers) are rejected here too, so a planned create does not fail on write.
 - `skip_duplicates?: bool` — default false. Leaves out items that already exist; the response adds `skipped` and `skipped_items: [{ index, reason, transaction_ids }]`
 - `duplicate_check?: external_id|amount_date_account` — default `external_id` (same external id). `amount_date_account` also flags an existing transaction with the same signed amount on the item's asset account (source for withdrawals/transfers, destination for deposits) within `date_window_days` (default 0); ties are reported as `possible_duplicate` and skipped too
 - All-or-nothing inside a single DB transaction. Any validation failure aborts; zero inserts.
-- Response: `{ data: { created, replayed, total, transactions: [{ index, replayed, transaction }] }, meta: { primary_currency } }` with a compact row per item; `verbose: true` returns `[{ index, replayed, document }]` with the raw JSON:API document per item. Without the import options the call behaves exactly as before.
+- Response: `{ data: { created, replayed, total, transactions: [{ index, replayed, transaction }] }, meta: { primary_currency } }` with a compact row per item; `verbose: true` returns `[{ index, replayed, document }]` with the raw JSON:API document per item.
 
 - After a timeout, resend the same batch with the same keys: committed items replay (`replayed: true`, original transaction), nothing is duplicated.
 
@@ -221,7 +224,7 @@ Bulk classification edits; never touches amounts, dates, currencies, description
 - Targets, exactly one of: `ids?: int[]` (transaction group ids, max 200) or `query?: string` (search syntax) with `limit?: int` (default 50, max 200; more matches is an error)
 - Changes (at least one): `category_id?` / `category_name?` / `clear_category?`, `budget_id?` / `budget_name?` (exact) / `clear_budget?`, `bill_id?` / `bill_name?` (exact) / `clear_bill?`, `tags?` (replace) / `add_tags?` / `remove_tags?`, `notes?` (replace, `""` clears) or `append_notes?`, `destination_name?` (expense account of withdrawals), `source_name?` (revenue account of deposits)
 - `dry_run?: bool` (default `true`) — preview; `false` applies, one DB transaction per group
-- `if_unmodified_since?: { "<id>": "<updated_at>" }` — per-target conflict check
+- `if_unmodified_since?: { "<id>": "<updated_at>" }` — per-target conflict check on those transactions only (not on account balances)
 - `create_missing?: bool` — see above; the dry run lists would-be creations in `meta.would_create`
 - Response: `{ data: { dry_run, matched, would_change | changed, unchanged?, conflict?, error?, not_found?, rows: [{ id, status, before?, after?, message? }] }, meta? }`; split groups carry `splits: [{ journal_id, before, after }]`. `before` / `after` hold only the fields that change. Budget, bill and destination apply to withdrawals only, source to deposits only (other rows get `status: error`).
 
@@ -328,3 +331,14 @@ All resources reduce to flat arrays. Read once per session; cache; don't refetch
 | URI | Content |
 |---|---|
 | `firefly-iii://help/search` | Markdown: search syntax, examples, every operator the parser accepts |
+
+## Prompts
+
+Workflow prompts (`prompts/list`, `prompts/get`); clients usually offer them as slash commands. Each renders one user message that walks the assistant through the tools above; every write step is previewed and waits for confirmation.
+
+| Prompt | Arguments | Workflow |
+|---|---|---|
+| `classify-transactions-prompt` | `query`, `change` (required) | search → `classify-transactions` dry run (before/after) → apply with `if_unmodified_since` |
+| `import-transactions-prompt` | `account`, `rows` (required), `statement_balance?` | parse rows → `match-transactions` → `bulk-create-transactions` dry run with duplicate skipping → create → optional balance reconciliation |
+| `monthly-audit-prompt` | `month?` (YYYY-MM, default previous month) | read-only: totals per currency, categories, uncategorized expenses, budgets over limit, unpaid bills, month-over-month |
+| `data-cleanup-prompt` | `area?` ∈ `{all, categories, tags, accounts, transactions}` | duplicate/unused categories, tags and counterparties, unclassified transactions → merge/delete previews → apply what you confirm |

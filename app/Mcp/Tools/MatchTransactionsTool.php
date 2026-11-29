@@ -32,6 +32,7 @@ use FireflyIII\Mcp\Tools\Concerns\ProjectsTransactions;
 use FireflyIII\Support\Facades\Amount;
 use FireflyIII\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Arr;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -174,7 +175,8 @@ final class MatchTransactionsTool extends AbstractMcpTool
         if (!is_array($row)) {
             InvalidArgument::fail(sprintf('rows.%d', $index), 'Each row must be an object.');
         }
-        $date = $this->dateArg(new Request([$prefix . 'date' => $row['date'] ?? null]), $prefix . 'date');
+        // Request reads keys with dot notation (data_get), so the dotted field name is nested.
+        $date = $this->dateArg(new Request(Arr::undot([$prefix . 'date' => $row['date'] ?? null])), $prefix . 'date');
         if (null === $date) {
             InvalidArgument::fail($prefix . 'date', $prefix . 'date is required.');
         }
@@ -182,7 +184,7 @@ final class MatchTransactionsTool extends AbstractMcpTool
             InvalidArgument::fail($prefix . 'amount', $prefix . 'amount is required.');
         }
         $amount    = $this->decimalArg($row['amount'], $prefix . 'amount', true);
-        $direction = $this->enumArg(new Request([$prefix . 'direction' => $row['direction'] ?? null]), $prefix . 'direction', ['in', 'out'], '');
+        $direction = $this->enumArg(new Request(Arr::undot([$prefix . 'direction' => $row['direction'] ?? null])), $prefix . 'direction', ['in', 'out'], '');
         if ('' !== $direction) {
             $amount = ('out' === $direction ? '-' : '') . ltrim($amount, '-');
         }

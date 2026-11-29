@@ -55,16 +55,19 @@ abstract class AbstractMcpTool extends Tool
     /**
      * Tool annotations as advertised over `tools/list`.
      *
-     * Every tool states `readOnlyHint` explicitly so clients can split read-only tools from
-     * write tools without falling back to the spec defaults (readOnlyHint=false,
-     * destructiveHint=true). Read-only tools opt in with #[IsReadOnly]; write tools declare
-     * #[IsDestructive] or #[IsDestructive(false)].
+     * Every tool states `readOnlyHint`, `idempotentHint` and `openWorldHint` explicitly so
+     * clients never fall back to the spec defaults (readOnlyHint=false, destructiveHint=true,
+     * idempotentHint=false, openWorldHint=true). No tool reaches beyond this Firefly instance,
+     * so openWorldHint is false throughout. Read-only tools opt in with #[IsReadOnly] and
+     * #[IsIdempotent]; write tools declare #[IsDestructive] (deletes, merges, overwrites) or
+     * #[IsDestructive(false)] (only adds records), plus #[IsIdempotent] when a repeat call with
+     * the same arguments changes nothing more.
      *
      * @return array<string, mixed>
      */
     public function annotations(): array
     {
-        return ['title' => $this->title(), 'readOnlyHint' => false, ...parent::annotations()];
+        return ['title' => $this->title(), 'readOnlyHint' => false, 'idempotentHint' => false, 'openWorldHint' => false, ...parent::annotations()];
     }
 
     /**
@@ -119,6 +122,15 @@ abstract class AbstractMcpTool extends Tool
         }
 
         return $value;
+    }
+
+    /**
+     * Report a lookup that found nothing as the same JSON invalid_argument error every other
+     * argument problem uses; `field` names the argument that was looked up (`id` when one was given).
+     */
+    protected static function notFound(string $message, mixed $id, string $nameField = 'name', mixed $name = null): never
+    {
+        InvalidArgument::fail(null !== $id ? 'id' : $nameField, $message, ['received' => $id ?? $name]);
     }
 
     /**

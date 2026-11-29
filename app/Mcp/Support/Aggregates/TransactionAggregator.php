@@ -38,7 +38,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class TransactionAggregator
 {
-    public const array GROUP_BY = ['month', 'category', 'tag', 'source', 'destination', 'account', 'type'];
+    public const array GROUP_BY = ['month', 'category', 'tag', 'source', 'destination', 'account', 'type', 'currency'];
 
     public const string NONE = '(none)';
 
@@ -160,6 +160,8 @@ final class TransactionAggregator
             'tag'         => $tags[(int) $journal['transaction_journal_id']] ?? ['none' => self::NONE],
             'source'      => [(int) $journal['source_account_id'] => (string) $journal['source_account_name']],
             'destination' => [(int) $journal['destination_account_id'] => (string) $journal['destination_account_name']],
+            // the transaction currency (not the foreign one); each group's totals hold that one currency.
+            'currency'    => [(int) $journal['currency_id'] => (string) $journal['currency_code']],
             // the user's own side: money leaves it for withdrawals and transfers, enters it for deposits.
             'account' => TransactionTypeEnum::DEPOSIT->value === $type
                 ? [(int) $journal['destination_account_id'] => (string) $journal['destination_account_name']]

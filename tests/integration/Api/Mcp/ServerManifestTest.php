@@ -126,14 +126,32 @@ final class ServerManifestTest extends TestCase
     ];
 
     /**
-     * Clients group tools by their annotations (read-only vs write/delete), so every tool must
-     * carry a title and an explicit readOnlyHint, and every write tool an explicit destructiveHint.
+     * Write tools that only add records. Every other write tool deletes, merges or overwrites
+     * something and must say so with destructiveHint=true.
+     */
+    private const array ADDITIVE_WRITE_TOOLS = [
+        'bulk-create-transactions-tool',
+        'create-deposit-tool',
+        'create-rule-group-tool',
+        'create-rule-tool',
+        'create-transfer-tool',
+        'create-withdrawal-tool',
+    ];
+
+    /**
+     * Clients group tools and ask for confirmation by their annotations, so every tool must carry
+     * a title and explicit readOnlyHint, idempotentHint and openWorldHint (false: every tool only
+     * touches this Firefly instance), and every write tool an explicit destructiveHint. Deletes,
+     * merges and overwrites are destructive; only the record-adding tools are not.
      *
      * @covers \FireflyIII\Mcp\Tools\AbstractMcpTool
      */
     public function testEveryToolIsAnnotated(): void
     {
-        foreach (array_merge(...array_values($this->toolsByToolset())) as $tool) {
+        $tools = $this->listedTools();
+        self::assertCount(61, $tools);
+
+        foreach ($tools as $tool) {
             $name        = $tool['name'];
             $annotations = $tool['annotations'] ?? [];
 
@@ -141,23 +159,30 @@ final class ServerManifestTest extends TestCase
             self::assertStringEndsNotWith(' Tool', $tool['title'], sprintf('Tool %s title keeps the class suffix.', $name));
             self::assertSame($tool['title'], $annotations['title'] ?? null, sprintf('Tool %s has no annotations.title.', $name));
             self::assertIsBool($annotations['readOnlyHint'] ?? null, sprintf('Tool %s has no readOnlyHint.', $name));
+            self::assertIsBool($annotations['idempotentHint'] ?? null, sprintf('Tool %s has no idempotentHint.', $name));
+            self::assertFalse($annotations['openWorldHint'] ?? null, sprintf('Tool %s must declare openWorldHint=false.', $name));
 
-            if (str_starts_with($name, 'list-') || str_starts_with($name, 'get-') || str_starts_with($name, 'search-')) {
+            $readOnly = str_starts_with($name, 'list-') || str_starts_with($name, 'get-') || str_starts_with($name, 'search-')
+                || str_ends_with($name, '-read-tool') || str_starts_with($name, 'export-');
+            if ($readOnly) {
                 self::assertTrue($annotations['readOnlyHint'], sprintf('Tool %s should be read-only.', $name));
             }
-            if (false === $annotations['readOnlyHint']) {
-                self::assertIsBool($annotations['destructiveHint'] ?? null, sprintf('Write tool %s has no destructiveHint.', $name));
+            if (true === $annotations['readOnlyHint']) {
+                self::assertTrue($annotations['idempotentHint'], sprintf('Read-only tool %s should be idempotent.', $name));
+                self::assertArrayNotHasKey('destructiveHint', $annotations, sprintf('Read-only tool %s declares destructiveHint.', $name));
+
+                continue;
             }
-            if (str_ends_with($name, '-read-tool') || str_starts_with($name, 'export-')) {
-                self::assertTrue($annotations['readOnlyHint'], sprintf('Tool %s should be read-only.', $name));
-            }
-            if (str_ends_with($name, '-write-tool')) {
-                self::assertFalse($annotations['readOnlyHint'], sprintf('Tool %s cannot be read-only.', $name));
-                self::assertTrue($annotations['destructiveHint'], sprintf('Tool %s must be destructive.', $name));
-            }
-            if (str_starts_with($name, 'delete-')) {
-                self::assertFalse($annotations['readOnlyHint'], sprintf('Tool %s cannot be read-only.', $name));
-                self::assertTrue($annotations['destructiveHint'], sprintf('Tool %s must be destructive.', $name));
+
+            self::assertIsBool($annotations['destructiveHint'] ?? null, sprintf('Write tool %s has no destructiveHint.', $name));
+            self::assertSame(
+                !in_array($name, self::ADDITIVE_WRITE_TOOLS, true),
+                $annotations['destructiveHint'],
+                sprintf('Tool %s has the wrong destructiveHint.', $name)
+            );
+            $actions = $tool['inputSchema']['properties']['action']['enum'] ?? [];
+            if (str_starts_with($name, 'delete-') || in_array('merge', $actions, true) || in_array('delete', $actions, true)) {
+                self::assertTrue($annotations['destructiveHint'], sprintf('Tool %s deletes or merges and must be destructive.', $name));
             }
         }
     }
@@ -183,12 +208,11 @@ final class ServerManifestTest extends TestCase
      */
     public function testToolsListExposesEntireSurfaceInOneResponse(): void
     {
-        // Each toolset must arrive in a single page (toolsByToolset asserts it); this guards
+        // Every tool must arrive in a single page (listedTools asserts it); this guards
         // FireflyServer::$defaultPaginationLength against an upstream default reset.
-        $tools = array_merge(...array_values($this->toolsByToolset()));
+        $tools = $this->listedTools();
         $names = array_column($tools, 'name');
         sort($names);
-        // Duplicates would surface here too: the two toolsets are disjoint.
         $expected = self::EXPECTED_TOOLS;
         sort($expected);
 
@@ -205,6 +229,6 @@ final class ServerManifestTest extends TestCase
         parent::setUp();
         $this->ensurePassportKeysExist();
         $this->enableMcp();
-        $this->actingAs($this->createAuthenticatedUser(), 'api');
+        $this->actingAsMcpUser($this->createAuthenticatedUser());
     }
 }

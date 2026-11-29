@@ -59,7 +59,7 @@ final class GetCategoryTool extends AbstractMcpTool
             $category = $repository->findByName($name);
         }
         if (null === $category) {
-            return Response::error('Category not found.');
+            self::notFound('Category not found.', $id, 'name', $name);
         }
 
         $enrichment = new CategoryEnrichment();

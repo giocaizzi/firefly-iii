@@ -61,7 +61,7 @@ final class GetTagTool extends AbstractMcpTool
             $tag = $repository->findByTag($tagString);
         }
         if (null === $tag) {
-            return Response::error('Tag not found.');
+            self::notFound('Tag not found.', $id, 'tag', $tagString);
         }
 
         $transformer = app(TagTransformer::class);
