@@ -30,6 +30,8 @@ use FireflyIII\Enums\TransactionTypeEnum;
 use FireflyIII\Mcp\Tools\ListTransactionsTool;
 use FireflyIII\Mcp\Tools\SearchTransactionsTool;
 use FireflyIII\User;
+use FireflyIII\Mcp\Support\Aggregates\TransactionAggregator;
+use Tests\integration\Api\Mcp\Concerns\CallsMcpEndpoint;
 use Tests\integration\Api\Mcp\Concerns\EnsuresPassportKeys;
 use Tests\integration\Api\Mcp\Concerns\InvokesMcpServer;
 use Tests\integration\Api\Mcp\Concerns\SeedsFireflyData;
@@ -46,6 +48,7 @@ use Tests\integration\TestCase;
  */
 final class TransactionAggregateTest extends TestCase
 {
+    use CallsMcpEndpoint;
     use EnsuresPassportKeys;
     use InvokesMcpServer;
     use SeedsFireflyData;
@@ -149,6 +152,44 @@ final class TransactionAggregateTest extends TestCase
             'query'              => 'x',
             'exclude_categories' => [['nested']]
         ])->assertHasErrors(['exclude_categories must be a list']);
+    }
+
+    /**
+     * @covers \FireflyIII\Mcp\Support\Aggregates\TransactionAggregator
+     */
+    public function testGivenGroupByCurrencyWhenAggregatingThenOneGroupPerCurrency(): void
+    {
+        $user = $this->seedLedger();
+
+        $byCurrency = $this->decodeJson($this->invokeTool($user, SearchTransactionsTool::class, ['query' => 'seeded', 'group_by' => 'currency', 'rows' => false]));
+        $groups     = $byCurrency['aggregate']['groups'];
+
+        self::assertSame('currency', $byCurrency['aggregate']['group_by']);
+        self::assertCount(1, $groups);
+        self::assertSame('EUR', $groups[0]['key']);
+        self::assertSame($this->primaryCurrency()->id, $groups[0]['id']);
+        self::assertSame(5, $groups[0]['count']);
+        self::assertSame($byCurrency['aggregate']['totals'], $groups[0]['totals']);
+    }
+
+    /**
+     * The invalid_argument payload (with `allowed`) must survive the HTTP JSON-RPC envelope.
+     *
+     * @covers \FireflyIII\Mcp\Tools\SearchTransactionsTool
+     */
+    public function testGivenUnknownGroupByOverHttpThenTheErrorListsTheAllowedValues(): void
+    {
+        $this->enableMcp();
+        $this->actingAs($this->createAuthenticatedUser(), 'api');
+
+        $body  = $this->callTool('search-transactions-tool', ['query' => 'x', 'group_by' => 'week']);
+        self::assertTrue($body['result']['isError']);
+        $error = $this->decodeToolPayload($body);
+
+        self::assertSame('invalid_argument', $error['error']);
+        self::assertSame('group_by', $error['field']);
+        self::assertSame(TransactionAggregator::GROUP_BY, $error['allowed']);
+        self::assertStringContainsString('currency', $error['message']);
     }
 
     /**

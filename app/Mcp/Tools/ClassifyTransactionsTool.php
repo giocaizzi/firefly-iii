@@ -229,7 +229,7 @@ final class ClassifyTransactionsTool extends AbstractMcpTool implements RejectsU
             'append_notes'        => $schema->string()->description('Appended on a new line.'),
             'destination_name'    => $schema->string()->description('Expense account of withdrawals.'),
             'source_name'         => $schema->string()->description('Revenue account of deposits.'),
-            'if_unmodified_since' => $schema->object()->description('{"<id>": "<updated_at>"}; newer = conflict.'),
+            'if_unmodified_since' => $schema->object()->description('{"<id>": "<updated_at>"}; newer = conflict. Guards those transactions only, not balances.'),
             ...$this->classificationEditSchema($schema),
             ...$this->createMissingSchema($schema)
         ];

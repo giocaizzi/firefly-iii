@@ -239,7 +239,9 @@ final class FireflyServer extends Server
         currency (`meta.primary_currency`) unless the row has `currency`. Invalid arguments
         return {"error":"invalid_argument","field":..,"message":..}; unsupported arguments add `meta.warnings`.
         A transaction's `updated_at` (via `fields`) is its last change, rule edits included; send it back as
-        `if_unmodified_since` to write only if nothing changed since. Merges need `confirm=true` (else a preview).
+        `if_unmodified_since` to write only if nothing changed since. It guards that transaction's own fields only:
+        account balances and other transactions can still change. Merges need `confirm=true` (else a preview).
+        Aggregates and `group_by` give totals per currency; there is no cross-currency grand total.
         Search syntax: resource firefly-iii://help/search.
         Tools come in two disjoint sets: everyday (default) and admin (`?toolset=admin`: budget, piggy bank, recurrence, currency, webhook management).
         MARKDOWN;
