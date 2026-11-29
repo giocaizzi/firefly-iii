@@ -42,6 +42,8 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use League\Fractal\Pagination\IlluminatePaginatorAdapter;
 use League\Fractal\Resource\Collection as FractalCollection;
 
+use function Safe\preg_match;
+
 #[Description('Search transactions with the Firefly III query language (text plus operators like amount_more:50). Syntax: resource firefly-iii://help/search.')]
 #[IsReadOnly]
 #[IsIdempotent]
@@ -77,9 +79,10 @@ final class SearchTransactionsTool extends AbstractMcpTool
             $all = app(SearchInterface::class);
             $all->setUser($user);
             $all->parseQuery($query);
+            $this->rejectNonNumericAmounts($all);
             $aggregate = $this->buildAggregate($all->searchTransactions()->getCollection(), $aggregateOptions);
             if (false === $aggregateOptions['rows']) {
-                $warnings = $this->invalidOperatorWarnings($all);
+                $warnings = $this->queryWarnings($all, $query);
 
                 return $this->respondWithAggregate(null, $aggregate, $request, [] === $warnings ? [] : ['warnings' => $warnings]);
             }
@@ -88,12 +91,13 @@ final class SearchTransactionsTool extends AbstractMcpTool
         $searcher = app(SearchInterface::class);
         $searcher->setUser($user);
         $searcher->parseQuery($query);
+        $this->rejectNonNumericAmounts($searcher);
         $searcher->setPage($page);
         $searcher->setLimit($limit);
 
         $groups = $searcher->searchTransactions();
 
-        $this->warnings = $this->invalidOperatorWarnings($searcher);
+        $this->warnings = $this->queryWarnings($searcher, $query);
 
         $enrichment = new TransactionGroupEnrichment();
         $enrichment->setUser($user);
@@ -145,14 +149,67 @@ final class SearchTransactionsTool extends AbstractMcpTool
     /**
      * @return list<string>
      */
-    private function invalidOperatorWarnings(SearchInterface $searcher): array
+    private function queryWarnings(SearchInterface $searcher, string $query): array
     {
-        return array_map(static fn(array $operator): string => sprintf(
+        $warnings = array_map(static fn(array $operator): string => sprintf(
             'Unknown or invalid operator "%s:%s" was ignored; see %s.',
             $operator['type'],
             $operator['value'],
             SearchHelpResource::URI
         ), $searcher->getInvalidOperators());
+        if (!self::parenthesesBalance($query)) {
+            $warnings[] = sprintf('Unbalanced parentheses in the query were ignored; check the grouping. See %s.', SearchHelpResource::URI);
+        }
+
+        return $warnings;
+    }
+
+    /**
+     * Firefly reads a non-numeric amount (`amount_more:abc`) as 0, so the filter silently matches
+     * (nearly) everything; refuse it instead.
+     */
+    private function rejectNonNumericAmounts(SearchInterface $searcher): void
+    {
+        $invalid = [];
+        foreach ($searcher->getOperators() as $operator) {
+            $type  = (string) $operator['type'];
+            $value = trim((string) $operator['value']);
+            if (1 === preg_match('/^-?(foreign_)?amount_(is|less|more)$/', $type) && !is_numeric(str_replace(',', '.', $value))) {
+                $invalid[] = ['type' => $type, 'value' => $value];
+            }
+        }
+        if ([] !== $invalid) {
+            InvalidArgument::fail(
+                'query',
+                sprintf('%s:%s needs a number (e.g. amount_more:50); see %s.', $invalid[0]['type'], $invalid[0]['value'], SearchHelpResource::URI),
+                ['invalid' => $invalid]
+            );
+        }
+    }
+
+    /**
+     * Whether every `(` outside double quotes has a matching `)`.
+     */
+    private static function parenthesesBalance(string $query): bool
+    {
+        $depth  = 0;
+        $quoted = false;
+        foreach (str_split($query) as $character) {
+            if ('"' === $character) {
+                $quoted = !$quoted;
+            }
+            if ($quoted) {
+                continue;
+            }
+            if ('(' === $character) {
+                ++$depth;
+            }
+            if (')' === $character && --$depth < 0) {
+                return false;
+            }
+        }
+
+        return 0 === $depth;
     }
 
     private function maybeAppendDate(string $query, string $operator, null|Carbon $date): string

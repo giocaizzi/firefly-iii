@@ -24,6 +24,10 @@ declare(strict_types=1);
 
 namespace FireflyIII\Mcp\Servers;
 
+use FireflyIII\Mcp\Prompts\ClassifyTransactionsPrompt;
+use FireflyIII\Mcp\Prompts\DataCleanupPrompt;
+use FireflyIII\Mcp\Prompts\ImportTransactionsPrompt;
+use FireflyIII\Mcp\Prompts\MonthlyAuditPrompt;
 use FireflyIII\Mcp\Resources\AccountTypesCatalogResource;
 use FireflyIII\Mcp\Resources\CurrenciesCatalogResource;
 use FireflyIII\Mcp\Resources\LinkTypesCatalogResource;
@@ -96,19 +100,15 @@ use FireflyIII\Mcp\Tools\UpdateRuleGroupTool;
 use FireflyIII\Mcp\Tools\UpdateRuleTool;
 use FireflyIII\Mcp\Tools\UpdateTransactionTool;
 use FireflyIII\Mcp\Tools\WebhooksWriteTool;
-use Illuminate\Container\Container;
-use Laravel\Mcp\Exceptions\JsonRpcException;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Contracts\Transport;
 use Laravel\Mcp\Server\ServerContext;
 use Laravel\Mcp\Server\Tool;
-use Laravel\Mcp\Server\Transport\HttpTransport;
 use Laravel\Mcp\Transport\JsonRpcRequest;
 use Laravel\Mcp\Transport\JsonRpcResponse;
 use Override;
 use stdClass;
 use Safe\Exceptions\JsonException;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 use function Safe\json_decode;
 use function Safe\json_encode;
@@ -139,7 +139,13 @@ final class FireflyServer extends Server
 
     public int $maxPaginationLength = 100;
 
-    protected array $tools = [
+    /**
+     * Every registered tool. Public so RequireToolScope can map a tools/call name to its
+     * readOnlyHint without booting a server.
+     *
+     * @var list<class-string<Tool>>
+     */
+    public const array TOOLS = [
         // core entity list/get
         ListAccountsTool::class,
         GetAccountTool::class,
@@ -211,6 +217,8 @@ final class FireflyServer extends Server
         ExportTransactionsTool::class
     ];
 
+    protected array $tools = self::TOOLS;
+
     protected array $resources = [
         CurrenciesCatalogResource::class,
         AccountTypesCatalogResource::class,
@@ -224,12 +232,20 @@ final class FireflyServer extends Server
         SearchHelpResource::class
     ];
 
+    protected array $prompts = [
+        ClassifyTransactionsPrompt::class,
+        ImportTransactionsPrompt::class,
+        MonthlyAuditPrompt::class,
+        DataCleanupPrompt::class
+    ];
+
     protected string $instructions = <<<'MARKDOWN'
         Firefly III personal-finance MCP server. Tools and resources operate on the
         authenticated user's data. Auth is MCP-spec OAuth (RFC 8414 / RFC 9728 / RFC 7591)
         backed by Laravel Passport — clients discover the auth server via the
         /.well-known/oauth-* endpoints, register via /oauth/register, and present
-        a bearer access token carrying the `mcp:use` scope.
+        a bearer access token carrying `mcp:use` (everything), `mcp:read` (read-only tools)
+        or `mcp:write` (other tools); a call outside the scope is a 403 `insufficient_scope`.
 
         Output: compact rows by default, nulls and empty values omitted. `compact=false`
         returns every attribute, `verbose=true` the raw JSON:API document. Lists page with
@@ -239,19 +255,11 @@ final class FireflyServer extends Server
         currency (`meta.primary_currency`) unless the row has `currency`. Invalid arguments
         return {"error":"invalid_argument","field":..,"message":..}; unsupported arguments add `meta.warnings`.
         A transaction's `updated_at` (via `fields`) is its last change, rule edits included; send it back as
-        `if_unmodified_since` to write only if nothing changed since. Merges need `confirm=true` (else a preview).
+        `if_unmodified_since` to write only if nothing changed since. It guards that transaction's own fields only:
+        account balances and other transactions can still change. Merges need `confirm=true` (else a preview).
+        Aggregates and `group_by` give totals per currency; there is no cross-currency grand total.
         Search syntax: resource firefly-iii://help/search.
-        Tools come in two disjoint sets: everyday (default) and admin (`?toolset=admin`: budget, piggy bank, recurrence, currency, webhook management).
         MARKDOWN;
-
-    private Toolset $toolset = Toolset::Everyday;
-
-    /**
-     * Tools registered on the server but left out of this connection's toolset.
-     *
-     * @var list<class-string>
-     */
-    private array $excludedTools = [];
 
     public function __construct(Transport $transport)
     {
@@ -260,58 +268,16 @@ final class FireflyServer extends Server
     }
 
     /**
-     * Narrow $tools to the toolset the `toolset` query parameter selects (see Toolset). Only
-     * HTTP connections carry the parameter; other transports (stdio, the test harness) keep
-     * every tool.
-     */
-    #[Override]
-    protected function boot(): void
-    {
-        if (!$this->transport instanceof HttpTransport) {
-            return;
-        }
-        $value   = request()->query(Toolset::QUERY_PARAMETER, Toolset::Everyday->value);
-        $toolset = is_string($value) ? Toolset::tryFrom($value) : null;
-        if (null === $toolset) {
-            throw new BadRequestHttpException(sprintf(
-                'Unknown toolset; use ?%s=%s (default) or ?%1$s=%s.',
-                Toolset::QUERY_PARAMETER,
-                Toolset::Everyday->value,
-                Toolset::Admin->value
-            ));
-        }
-        $this->toolset       = $toolset;
-        $this->excludedTools = array_values(array_filter($this->tools, static fn (string $tool): bool => !$toolset->includes($tool)));
-        $this->tools         = array_values(array_filter($this->tools, static fn (string $tool): bool => $toolset->includes($tool)));
-    }
-
-    /**
-     * Name the other toolset when a call targets a tool this connection's toolset leaves out,
-     * instead of laravel/mcp's bare "not found".
+     * Drop the arguments a tool's schema does not declare before laravel/mcp dispatches the call,
+     * and name them in `meta.warnings` of the result.
      *
      * @return iterable<JsonRpcResponse>|JsonRpcResponse
-     *
-     * @throws JsonRpcException
      */
     #[Override]
     protected function runMethodHandle(JsonRpcRequest $request, ServerContext $context): iterable|JsonRpcResponse
     {
         $unsupported = 'tools/call' === $request->method ? $this->stripUnsupportedArguments($request, $context) : [];
-
-        try {
-            $response = parent::runMethodHandle($request, $context);
-        } catch (JsonRpcException $e) {
-            $name = $request->get('name');
-            if ('tools/call' !== $request->method || !in_array($name, $this->excludedToolNames(), true)) {
-                throw $e;
-            }
-
-            $message = Toolset::Everyday === $this->toolset
-                ? sprintf('Tool [%s] is in the admin toolset; connect with ?%s=%s to use it.', $name, Toolset::QUERY_PARAMETER, Toolset::Admin->value)
-                : sprintf('Tool [%s] is in the everyday toolset; connect to the default URL (no %s parameter) to use it.', $name, Toolset::QUERY_PARAMETER);
-
-            throw new JsonRpcException($message, -32602, $request->id);
-        }
+        $response    = parent::runMethodHandle($request, $context);
 
         return [] !== $unsupported && $response instanceof JsonRpcResponse ? $this->withUnsupportedArgumentWarnings($unsupported, $response) : $response;
     }
@@ -369,18 +335,5 @@ final class FireflyServer extends Server
         $content['result']['content'] = $blocks;
 
         return new JsonRpcResponse($content);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function excludedToolNames(): array
-    {
-        return array_map(static function (string $tool): string {
-            /** @var Tool $instance */
-            $instance = Container::getInstance()->make($tool);
-
-            return $instance->name();
-        }, $this->excludedTools);
     }
 }

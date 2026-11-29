@@ -52,6 +52,11 @@ return [
 
     'authorization_server' => env('APP_URL'),
 
+    // Browser origins (scheme://host[:port]) allowed to POST to the MCP endpoint, comma-separated.
+    // laravel/mcp answers a request carrying any other Origin header with 403; requests without
+    // an Origin header (server-side clients) and loopback/APP_URL origins always pass.
+    'allowed_origins' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('MCP_ALLOWED_ORIGINS', ''))))),
+
     // MCP build identifier reported by the health tool (e.g. a git sha baked into the image).
     'build' => env('MCP_BUILD'),
 ];

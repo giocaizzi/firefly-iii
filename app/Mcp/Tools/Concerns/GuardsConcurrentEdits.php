@@ -33,7 +33,8 @@ use Throwable;
 /**
  * Optimistic concurrency for transaction writes: `if_unmodified_since` carries the `updated_at`
  * a client last read (list/search/get with fields=["updated_at"]). A transaction changed after
- * that moment (LastChanged: rule edits included) is a conflict and is not written.
+ * that moment (LastChanged: rule edits included) is a conflict and is not written. It protects
+ * that transaction's own row only: account balances and other transactions are not checked.
  */
 trait GuardsConcurrentEdits
 {

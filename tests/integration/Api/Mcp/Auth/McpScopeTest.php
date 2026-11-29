@@ -33,10 +33,11 @@ use Tests\integration\TestCase;
  * Class McpScopeTest
  *
  * Verifies the auth chain on `/api/v1/mcp`:
- *   auth:api → CheckToken::using('mcp:use') → McpFeatureFlag.
+ *   McpFeatureFlag → auth:api → CheckTokenForAnyScope(mcp:use, mcp:read, mcp:write).
  *
- * Each step has a distinct failure mode and HTTP status — 401, 403, 404 respectively.
- * See WIP_MCP.md D-039.
+ * A disabled flag is a 404, a missing token a 401 with the OAuth challenge, and a token with
+ * none of the MCP scopes a 401 (Firefly's handler renders AuthorizationException as 401).
+ * Per-tool scopes are covered by ToolScopeTest.
  *
  * @internal
  *
@@ -76,31 +77,20 @@ final class McpScopeTest extends TestCase
      */
     public function testGivenTokenWithoutMcpUseScopeThenRequestIsRejected(): void
     {
-        // TEMP: the mcp:use scope gate (CheckToken) is commented out in routes/ai.php
-        // so existing scope-less PATs keep working. Re-enable the gate there and drop
-        // this skip together.
-        self::markTestSkipped('mcp:use scope gate disabled in routes/ai.php; re-enable together.');
-
         AppConfiguration::set('allow_mcp', true);
 
         $user = $this->createAuthenticatedUser();
-        // Mint a Passport access token with NO mcp:use scope — Passport's CheckToken
-        // middleware raises MissingScopeException (extends AuthorizationException).
-        // Firefly's app/Exceptions/Handler.php remaps AuthorizationException to 401
-        // (not Laravel's stock 403), so on this codebase the rejection surfaces as
-        // 401. We accept either to remain semantically correct if the handler is
-        // later relaxed.
+        // A token with no MCP scope (e.g. a PAT minted before mcp:use became the default):
+        // CheckTokenForAnyScope raises MissingScopeException (an AuthorizationException),
+        // which Firefly's app/Exceptions/Handler.php renders as 401 rather than 403.
         Passport::actingAs($user, []);
 
         $response = $this->postJson(self::MCP_URL, $this->initializePayload(), [
             'Accept' => 'application/json, text/event-stream',
         ]);
 
-        self::assertContains(
-            $response->getStatusCode(),
-            [401, 403],
-            'A token without the mcp:use scope must be rejected by CheckToken.'
-        );
+        $response->assertStatus(401);
+        self::assertStringContainsString('resource_metadata="', (string) $response->headers->get('WWW-Authenticate'));
     }
 
     /**

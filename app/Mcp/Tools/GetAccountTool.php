@@ -59,7 +59,7 @@ final class GetAccountTool extends AbstractMcpTool
             $account = $repository->findByName($name, []);
         }
         if (null === $account) {
-            return Response::error('Account not found.');
+            self::notFound('Account not found.', $id, 'name', $name);
         }
 
         $enrichment = new AccountEnrichment();

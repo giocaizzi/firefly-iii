@@ -50,12 +50,12 @@ final class UserAccountsQueryResourceTest extends TestCase
      */
     public function testGivenInvalidParamsWhenReadingAccountsThenReturnsError(): void
     {
-        $this->actingAs($this->createAuthenticatedUser(), 'api');
+        $this->actingAsMcpUser($this->createAuthenticatedUser());
 
         foreach (['limit=500', 'page=0', 'type=zzz'] as $params) {
             $body = $this
                 ->mcpCall('resources/read', ['uri' => 'firefly-iii://user/accounts?' . $params])
-                ->assertOk()
+                ->assertStatus(400)
                 ->json();
             $text = (string) ($body['result']['contents'][0]['text'] ?? $body['error']['message'] ?? '');
             self::assertStringContainsString('invalid_argument', $text, $params);
@@ -68,7 +68,7 @@ final class UserAccountsQueryResourceTest extends TestCase
     public function testGivenQueryStringWhenReadingAccountsThenPagesAndFilters(): void
     {
         $user = $this->createAuthenticatedUser();
-        $this->actingAs($user, 'api');
+        $this->actingAsMcpUser($user);
         $this->createAccount($user, AccountTypeEnum::ASSET, 'Checking');
         $this->createAccount($user, AccountTypeEnum::ASSET, 'Savings');
         $this->createAccount($user, AccountTypeEnum::EXPENSE, 'Supermarket');
