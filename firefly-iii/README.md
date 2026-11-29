@@ -38,6 +38,8 @@ There is one endpoint, `$FIREFLY_URL/api/v1/mcp`, with every tool: connect one c
 
 **Tokens need an MCP scope.** `mcp:use` allows every tool; `mcp:read` allows read-only tools and resources; `mcp:write` allows every other tool. A call outside the token's scope gets a `403` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`; every token still sees the full tool list. A new Personal Access Token (Firefly → Options → Profile → OAuth) carries `mcp:use` automatically, and so does an OAuth sign-in that asks for no scope. **Breaking change:** a PAT created before this version has no scope and gets a `401` on `/api/v1/mcp`. Create a new PAT once after deploying, and replace `FIREFLY_PAT` with it. The REST API checks no scopes, so it accepts both old and new PATs.
 
+**Do not cache routes** (`php artisan route:cache`). `routes/ai.php` sets the default `mcp:use` scope and registers `mcp:read` / `mcp:write`. With cached routes it does not run on web requests, so new tokens get no `mcp:use` and are refused with a `401`.
+
 An MCP-aware AI assistant capable of loading plugin bundles (skills, commands, agents, `.mcp.json`). The plugin content itself is assistant-agnostic.
 
 ## Install

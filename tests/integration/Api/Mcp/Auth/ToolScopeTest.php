@@ -132,6 +132,23 @@ final class ToolScopeTest extends TestCase
         self::assertArrayHasKey('error', $response->json());
     }
 
+    /**
+     * A non-string tool name is the server's invalid-params error, not a 500 or a 403.
+     *
+     * @covers \FireflyIII\Mcp\Http\Middleware\RequireToolScope
+     */
+    public function testNonStringToolNameIsLeftToTheServer(): void
+    {
+        $user = $this->createAuthenticatedUser();
+        foreach ([['mcp:read'], ['mcp:write']] as $scopes) {
+            Passport::actingAs($user, $scopes);
+
+            $response = $this->rawMcpPost(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => ['x'], 'arguments' => new \stdClass()]]);
+            self::assertNotContains($response->getStatusCode(), [403, 500], sprintf('Status %d for scopes %s.', $response->getStatusCode(), implode(' ', $scopes)));
+            self::assertArrayHasKey('error', $response->json());
+        }
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

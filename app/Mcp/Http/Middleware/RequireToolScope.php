@@ -93,9 +93,11 @@ final class RequireToolScope
     private function requiredScope(array $message): ?string
     {
         $params = is_array($message['params'] ?? null) ? $message['params'] : [];
+        $name   = is_string($params['name'] ?? null) ? $params['name'] : '';
 
         return match ($message['method'] ?? null) {
-            'tools/call'     => match (self::readOnlyTools()[$params['name'] ?? ''] ?? null) {
+            // missing or non-string name: the server answers with its own invalid-params error
+            'tools/call'     => match (self::readOnlyTools()[$name] ?? null) {
                 true    => self::SCOPE_READ,
                 false   => self::SCOPE_WRITE,
                 default => null, // unknown tool: the server answers "not found"
