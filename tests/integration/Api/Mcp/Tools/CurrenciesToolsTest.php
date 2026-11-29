@@ -108,6 +108,10 @@ final class CurrenciesToolsTest extends TestCase
 
         $updated = $this->okJson($user, CurrenciesWriteTool::class, ['action' => 'update', 'kind' => 'rate', 'id' => $id, 'data' => ['rate' => '0.86']]);
         self::assertSame('0.86', $updated['data']['rate']);
+        // the API requires rate on update; a date-only update keeps the current rate
+        $moved = $this->okJson($user, CurrenciesWriteTool::class, ['action' => 'update', 'kind' => 'rate', 'id' => $id, 'data' => ['date' => '2026-03-02']]);
+        self::assertSame('0.86', $moved['data']['rate']);
+        self::assertSame('2026-03-02', $moved['data']['date']);
 
         $this->invalidArgument(
             $user,

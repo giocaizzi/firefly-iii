@@ -79,28 +79,42 @@ final class RecurrencesToolsTest extends TestCase
                 'first_date'   => $first,
                 'repeat_until' => now()->addYear()->format('Y-m-d'),
                 'repetitions'  => [['type' => 'daily', 'moment' => '']],
-                'transactions' => $lines
+                'transactions' => $lines,
+                'notes'        => 'Due on the first'
             ]
         ]);
         $id = $created['data']['id'];
         self::assertSame('Rent', $created['data']['title']);
+        self::assertSame('Due on the first', $created['data']['notes'], 'notes are echoed');
+        $transactionId = $created['data']['transactions'][0]['id'];
 
         $get = $this->okJson($user, RecurrencesReadTool::class, ['action' => 'get', 'id' => $id]);
         self::assertNotEmpty($get['data']['repetitions'][0]['occurrences'], 'next occurrences are listed');
 
-        // the API requires the transactions on every update
-        $this->invalidArgument(
-            $user,
-            RecurrencesWriteTool::class,
-            ['action' => 'update', 'id' => $id, 'data' => ['title' => 'Flat rent']],
-            'data.transactions'
-        );
+        // only the passed fields change: the tool carries the current transactions over
+        $notes = $this->okJson($user, RecurrencesWriteTool::class, ['action' => 'update', 'id' => $id, 'data' => ['notes' => 'Paid by transfer']]);
+        self::assertSame('Paid by transfer', $notes['data']['notes']);
+        self::assertSame('Rent', $notes['data']['title']);
+        self::assertSame($transactionId, $notes['data']['transactions'][0]['id']);
+        self::assertSame(800.0, (float) $notes['data']['transactions'][0]['amount']);
+        self::assertSame('Rent', $notes['data']['transactions'][0]['description']);
+
+        $renamed = $this->okJson($user, RecurrencesWriteTool::class, ['action' => 'update', 'id' => $id, 'data' => ['title' => 'Flat rent']]);
+        self::assertSame('Flat rent', $renamed['data']['title']);
+        self::assertSame('Paid by transfer', $renamed['data']['notes']);
+        self::assertCount(1, $renamed['data']['transactions']);
+        self::assertSame($transactionId, $renamed['data']['transactions'][0]['id']);
+        self::assertSame(800.0, (float) $renamed['data']['transactions'][0]['amount']);
+
+        // passing transactions still replaces them
         $updated = $this->okJson($user, RecurrencesWriteTool::class, [
             'action' => 'update',
             'id'     => $id,
-            'data'   => ['title' => 'Flat rent', 'transactions' => $lines]
+            'data'   => ['transactions' => [['id' => $transactionId, 'amount' => '850']]]
         ]);
         self::assertSame('Flat rent', $updated['data']['title']);
+        self::assertSame(850.0, (float) $updated['data']['transactions'][0]['amount']);
+        self::assertSame('Rent', $updated['data']['transactions'][0]['description']);
 
         $this->invalidArgument($user, RecurrencesWriteTool::class, ['action' => 'trigger', 'id' => $id], 'date');
         $triggered = $this->okJson($user, RecurrencesWriteTool::class, ['action' => 'trigger', 'id' => $id, 'date' => $first]);

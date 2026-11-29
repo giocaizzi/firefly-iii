@@ -45,6 +45,7 @@ final class RecurrencesReadTool extends AbstractApiTool
         'repeat_until',
         'nr_of_repetitions',
         'active',
+        'notes',
         'repetitions',
         'transactions'
     ];

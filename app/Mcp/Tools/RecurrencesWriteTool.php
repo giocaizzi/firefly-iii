@@ -51,7 +51,8 @@ final class RecurrencesWriteTool extends AbstractApiTool
                 $schema,
                 'type (withdrawal|deposit|transfer), title, first_date, repeat_until or nr_of_repetitions, apply_rules, active, notes, '
                 . 'repetitions [{type (daily|weekly|ndom|monthly|yearly), moment, skip, weekend}], '
-                . 'transactions [{description, amount, currency_code, source_id, destination_id, budget_id, category_name, tags}] (update needs them too).'
+                . 'transactions [{id, description, amount, currency_code, source_id, destination_id, budget_id, category_name, tags}] '
+                . '(update: omit to keep the current ones; when passed they replace the set, matched by id).'
             )
         ];
     }
@@ -60,9 +61,16 @@ final class RecurrencesWriteTool extends AbstractApiTool
     {
         $action = $this->actionArg($request, self::ACTIONS);
         if ('trigger' !== $action) {
+            $data = 'update' === $action ? $this->dataArg($request) : null;
+            if (null !== $data && !array_key_exists('transactions', $data)) {
+                // the API's recurrence update requires transactions; sending just the current ids changes none of them
+                $current              = $this->api('GET', sprintf('recurrences/%s', $this->idArg($request)))['data']['attributes']['transactions'] ?? [];
+                $data['transactions'] = array_map(static fn(array $transaction): array => ['id' => $transaction['id']], $current);
+            }
+
             return $this->writeEntity($request, $action, 'recurrences', 'recurring transaction', RecurrencesReadTool::COMPACT, [
                 'created transactions' => 'transactions'
-            ]);
+            ], data: $data);
         }
         $id   = $this->idArg($request);
         $date = $this->dateArg($request, 'date');

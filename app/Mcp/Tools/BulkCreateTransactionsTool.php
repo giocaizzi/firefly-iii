@@ -60,7 +60,7 @@ use function Safe\json_encode;
  * that already exist, by `external_id` or, with `duplicate_check=amount_date_account`, by signed
  * amount on the item's asset account within `date_window_days`.
  */
-#[Description('Create up to 100 withdrawals/deposits/transfers atomically. dry_run previews; skip_duplicates skips existing; resent idempotency_keys replay, none duplicate.')]
+#[Description('Create up to 100 withdrawals/deposits/transfers atomically. dry_run previews; skip_duplicates skips existing; an item resent with its idempotency_key (set per item, no batch key) replays, never duplicates.')]
 #[IsDestructive(false)]
 final class BulkCreateTransactionsTool extends AbstractMcpTool
 {
@@ -313,7 +313,7 @@ final class BulkCreateTransactionsTool extends AbstractMcpTool
             'budget_name'      => $schema->string()->description('Budget name.'),
             'tags'             => $schema->array()->items($schema->string())->description('Tag ids or names.'),
             'notes'            => $schema->string()->description('Notes.'),
-            'idempotency_key'  => $schema->string()->max(self::MAX_IDEMPOTENCY_KEY_LENGTH)->description('Retry dedup key (printable ASCII, max 128); a replay returns the original.'),
+            'idempotency_key'  => $schema->string()->max(self::MAX_IDEMPOTENCY_KEY_LENGTH)->description('Per-item retry dedup key (printable ASCII, max 128); a replay returns the original.'),
             ...$this->optionalLineSchema($schema)
         ]);
 
@@ -324,7 +324,7 @@ final class BulkCreateTransactionsTool extends AbstractMcpTool
                 ->min(1)
                 ->max(self::MAX_ITEMS)
                 ->required()
-                ->description(sprintf('1-%d items; any failure rolls back the batch.', self::MAX_ITEMS)),
+                ->description(sprintf('1-%d items, each with its own optional idempotency_key (there is no batch-level key); any failure rolls back the batch.', self::MAX_ITEMS)),
             ...$this->createMissingSchema($schema),
             'dry_run'          => $schema->boolean()->description('Plan only, no writes.'),
             'skip_duplicates'  => $schema->boolean()->description('Skip existing items.'),
