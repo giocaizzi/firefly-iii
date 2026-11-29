@@ -172,7 +172,7 @@ final class AdminWritesHttpTest extends TestCase
         $this->ensurePassportKeysExist();
         $this->enableMcp();
         $this->user = $this->createAuthenticatedUser();
-        $this->actingAs($this->user, 'api');
+        $this->actingAsMcpUser($this->user);
     }
 
     /**

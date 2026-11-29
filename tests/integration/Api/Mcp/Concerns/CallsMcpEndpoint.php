@@ -25,7 +25,9 @@ declare(strict_types=1);
 namespace Tests\integration\Api\Mcp\Concerns;
 
 use FireflyIII\Support\Facades\AppConfiguration;
+use FireflyIII\User;
 use Illuminate\Testing\TestResponse;
+use Laravel\Passport\Passport;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -50,6 +52,19 @@ trait CallsMcpEndpoint
     protected function enableMcp(): void
     {
         AppConfiguration::set('allow_mcp', true);
+    }
+
+    /**
+     * Authenticate as $user with a bearer token carrying $scopes (default the full `mcp:use`),
+     * as the MCP scope middleware sees a real token.
+     *
+     * @param list<string> $scopes
+     */
+    protected function actingAsMcpUser(User $user, array $scopes = ['mcp:use']): User
+    {
+        Passport::actingAs($user, $scopes);
+
+        return $user;
     }
 
     /**

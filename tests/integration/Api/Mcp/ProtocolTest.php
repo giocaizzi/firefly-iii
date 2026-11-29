@@ -260,7 +260,7 @@ final class ProtocolTest extends TestCase
 
     private function actingAsUser(): void
     {
-        $this->actingAs($this->createAuthenticatedUser(), 'api');
+        $this->actingAsMcpUser($this->createAuthenticatedUser());
     }
 
     /**

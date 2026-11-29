@@ -150,7 +150,7 @@ final class PromptsTest extends TestCase
         parent::setUp();
         $this->ensurePassportKeysExist();
         $this->enableMcp();
-        $this->actingAs($this->createAuthenticatedUser(), 'api');
+        $this->actingAsMcpUser($this->createAuthenticatedUser());
     }
 
     /**

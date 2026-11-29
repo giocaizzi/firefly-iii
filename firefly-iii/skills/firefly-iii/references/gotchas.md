@@ -87,7 +87,8 @@ Edge cases and known quirks. Skim once; come back when something behaves unexpec
 ## Authentication
 
 - Bearer Personal Access Token. The plugin's `.mcp.json` injects `Authorization: Bearer ${user_config.firefly_token}`.
-- Token expiry is per Firefly's own PAT lifetime (effectively non-expiring unless revoked). A `401` means the user revoked it or rotated their secret.
+- Token expiry is per Firefly's own PAT lifetime (effectively non-expiring unless revoked). A `401` means the user revoked it or rotated their secret, or the PAT predates the MCP scopes (created before `mcp:use` became the default): tell the user to create a new Personal Access Token.
+- Scopes: `mcp:use` = everything, `mcp:read` = read-only tools and resources, `mcp:write` = every other tool. A `403` with `insufficient_scope` names the scope the call needs; the token has to be re-issued with it.
 - Tools are scoped to the token owner. The only instance-admin actions are the ones the REST API reserves for owners (currency create/delete, link-type writes).
 
 ## Audit logging

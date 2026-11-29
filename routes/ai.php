@@ -23,11 +23,12 @@
 declare(strict_types=1);
 
 use FireflyIII\Http\Middleware\McpFeatureFlag;
+use FireflyIII\Mcp\Http\Middleware\RequireToolScope;
 use FireflyIII\Mcp\Servers\FireflyServer;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
-// TEMP: re-enable together with the CheckToken middleware below.
-// use Laravel\Passport\Http\Middleware\CheckToken;
+use Laravel\Passport\Http\Middleware\CheckTokenForAnyScope;
+use Laravel\Passport\Passport;
 
 // MCP-spec OAuth discovery (WIP_MCP.md D-039). Registers:
 //   GET /.well-known/oauth-protected-resource             (RFC 9728)
@@ -35,6 +36,14 @@ use Laravel\Mcp\Facades\Mcp;
 //   POST /oauth/register                                  (RFC 7591 — Dynamic Client Registration)
 // Auto-injects the `mcp:use` scope into Passport via Mcp::ensureMcpScope().
 Mcp::oauthRoutes();
+
+// MCP scopes: `mcp:use` (everything), `mcp:read` (read-only tools and resources) and
+// `mcp:write` (every other tool). A token request without a scope gets `mcp:use`: Passport
+// hands the default scope to the authorization server it builds on first use (after this
+// file runs at boot), and Personal Access Tokens are requested without a scope, so every
+// new PAT can use MCP. Firefly's REST API checks no scopes, so the default changes nothing there.
+Passport::tokensCan([...Passport::$scopes, ...RequireToolScope::SCOPES]);
+Passport::defaultScopes([RequireToolScope::SCOPE_USE]);
 
 // MCP server mount. The path is literal (Laravel\Mcp\Server\Registrar::web()
 // registers it as-is; routes/ai.php is loaded outside the api/ group, so the
@@ -53,17 +62,15 @@ Mcp::oauthRoutes();
 //   3. auth:api — Passport bearer auth; missing/invalid token returns 401 +
 //      WWW-Authenticate (added by AddWwwAuthenticateHeader, which must wrap it),
 //      which is what kicks MCP clients into the OAuth discovery flow.
-//   4. CheckToken (scope=mcp:use) — token is valid but lacks the MCP scope.
-//
-// TEMP: the mcp:use scope gate is disabled for now. Firefly mints Personal
-// Access Tokens with empty scopes, and Token::can() returns false on empty
-// scopes, so CheckToken would 401 every existing PAT. Until PATs carry the
-// scope (or OAuth becomes the only client path), any valid bearer is accepted.
-// Re-enable by uncommenting the CheckToken import + line below and dropping the
-// skip in McpScopeTest::testGivenTokenWithoutMcpUseScopeThenRequestIsRejected.
+//   4. CheckTokenForAnyScope — the token carries none of mcp:use, mcp:read,
+//      mcp:write (e.g. a PAT minted before mcp:use became the default scope):
+//      401 + WWW-Authenticate, so the client re-authorises.
+//   5. RequireToolScope — a tools/call or resources/read the token's scope does
+//      not cover: 403 + WWW-Authenticate error="insufficient_scope".
 Route::middleware(McpFeatureFlag::class)->group(static function (): void {
     Mcp::web('/api/v1/mcp', FireflyServer::class)->middleware([
         'auth:api',
-        // CheckToken::using('mcp:use'),
+        CheckTokenForAnyScope::using(RequireToolScope::SCOPE_USE, RequireToolScope::SCOPE_READ, RequireToolScope::SCOPE_WRITE),
+        RequireToolScope::class,
     ]);
 });

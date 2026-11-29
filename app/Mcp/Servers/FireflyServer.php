@@ -139,7 +139,13 @@ final class FireflyServer extends Server
 
     public int $maxPaginationLength = 100;
 
-    protected array $tools = [
+    /**
+     * Every registered tool. Public so RequireToolScope can map a tools/call name to its
+     * readOnlyHint without booting a server.
+     *
+     * @var list<class-string<Tool>>
+     */
+    public const array TOOLS = [
         // core entity list/get
         ListAccountsTool::class,
         GetAccountTool::class,
@@ -211,6 +217,8 @@ final class FireflyServer extends Server
         ExportTransactionsTool::class
     ];
 
+    protected array $tools = self::TOOLS;
+
     protected array $resources = [
         CurrenciesCatalogResource::class,
         AccountTypesCatalogResource::class,
@@ -236,7 +244,8 @@ final class FireflyServer extends Server
         authenticated user's data. Auth is MCP-spec OAuth (RFC 8414 / RFC 9728 / RFC 7591)
         backed by Laravel Passport — clients discover the auth server via the
         /.well-known/oauth-* endpoints, register via /oauth/register, and present
-        a bearer access token carrying the `mcp:use` scope.
+        a bearer access token carrying `mcp:use` (everything), `mcp:read` (read-only tools)
+        or `mcp:write` (other tools); a call outside the scope is a 403 `insufficient_scope`.
 
         Output: compact rows by default, nulls and empty values omitted. `compact=false`
         returns every attribute, `verbose=true` the raw JSON:API document. Lists page with

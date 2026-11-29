@@ -180,7 +180,7 @@ final class TransactionAggregateTest extends TestCase
     public function testGivenUnknownGroupByOverHttpThenTheErrorListsTheAllowedValues(): void
     {
         $this->enableMcp();
-        $this->actingAs($this->createAuthenticatedUser(), 'api');
+        $this->actingAsMcpUser($this->createAuthenticatedUser());
 
         $body  = $this->callTool('search-transactions-tool', ['query' => 'x', 'group_by' => 'week']);
         self::assertTrue($body['result']['isError']);

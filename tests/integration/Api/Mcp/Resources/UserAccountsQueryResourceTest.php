@@ -50,7 +50,7 @@ final class UserAccountsQueryResourceTest extends TestCase
      */
     public function testGivenInvalidParamsWhenReadingAccountsThenReturnsError(): void
     {
-        $this->actingAs($this->createAuthenticatedUser(), 'api');
+        $this->actingAsMcpUser($this->createAuthenticatedUser());
 
         foreach (['limit=500', 'page=0', 'type=zzz'] as $params) {
             $body = $this
@@ -68,7 +68,7 @@ final class UserAccountsQueryResourceTest extends TestCase
     public function testGivenQueryStringWhenReadingAccountsThenPagesAndFilters(): void
     {
         $user = $this->createAuthenticatedUser();
-        $this->actingAs($user, 'api');
+        $this->actingAsMcpUser($user);
         $this->createAccount($user, AccountTypeEnum::ASSET, 'Checking');
         $this->createAccount($user, AccountTypeEnum::ASSET, 'Savings');
         $this->createAccount($user, AccountTypeEnum::EXPENSE, 'Supermarket');

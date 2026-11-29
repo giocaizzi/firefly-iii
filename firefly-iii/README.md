@@ -36,6 +36,8 @@ The server speaks MCP revision `2026-07-28` (stateless: `server/discover`, proto
 
 There is one endpoint, `$FIREFLY_URL/api/v1/mcp`, with every tool: connect one connector to it and delete any `?toolset=admin` connector.
 
+**Tokens need an MCP scope.** `mcp:use` allows every tool; `mcp:read` allows read-only tools and resources; `mcp:write` allows every other tool. A call outside the token's scope gets a `403` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"`; every token still sees the full tool list. A new Personal Access Token (Firefly → Options → Profile → OAuth) carries `mcp:use` automatically, and so does an OAuth sign-in that asks for no scope. **Breaking change:** a PAT created before this version has no scope and gets a `401` on `/api/v1/mcp`. Create a new PAT once after deploying, and replace `FIREFLY_PAT` with it. The REST API checks no scopes, so it accepts both old and new PATs.
+
 An MCP-aware AI assistant capable of loading plugin bundles (skills, commands, agents, `.mcp.json`). The plugin content itself is assistant-agnostic.
 
 ## Install

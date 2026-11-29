@@ -136,7 +136,7 @@ final class McpHttpRoundTripTest extends TestCase
     private function authenticate(): User
     {
         $user = $this->createAuthenticatedUser();
-        $this->actingAs($user, 'api');
+        $this->actingAsMcpUser($user);
 
         return $user;
     }
